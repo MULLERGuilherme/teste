@@ -1121,10 +1121,11 @@ function renderSettings(v){
       <div class="set-item">${ICON.db}<div class="t">Armazenamento: <b>${esc(DB.mode)}</b><small>${n.p} pacientes · ${n.r} prescrições · ${n.s} agendamentos · ${n.h} registros</small></div></div>
       <button class="set-item" data-s="export">${ICON.down}<div class="t">Exportar backup (.txt)<small>Arquivo JSON com todos os dados e fotos</small></div></button>
       <button class="set-item" data-s="import">${ICON.up}<div class="t">Importar backup<small>Substitui os dados atuais</small></div></button>
+      <button class="set-item" data-s="update">${ICON.sparkle}<div class="t">${appVersion() ? 'Verificar atualização' : 'Baixar o app Android'}<small>${appVersion() ? 'Versão instalada: 1.' + appVersion() : 'APK mais recente no GitHub'}</small></div></button>
       <button class="set-item" data-s="demo">${ICON.sparkle}<div class="t">Carregar dados de exemplo<small>Charlie e Marisa, com prescrições de hoje</small></div></button>
       <button class="set-item" data-s="wipe" style="color:#c0392b">${ICON.trash}<div class="t">Apagar todos os dados</div></button>
     </div></div>
-    <p class="small muted" style="text-align:center">Mapa de Execução Vet · v1.0<br>Os dados ficam somente neste aparelho.</p>
+    <p class="small muted" style="text-align:center">Mapa de Execução Vet${appVersion() ? ' · v1.' + appVersion() : ''}<br>Os dados ficam somente neste aparelho.</p>
   </div>`;
   const un = $('#uName', v); un.onchange = () => { saveSettings({userName: un.value.trim() || 'Plantonista'}); toast('Nome salvo'); };
   v.onclick = async e => {
@@ -1136,6 +1137,7 @@ function renderSettings(v){
       try{ const obj = JSON.parse(await f.text()); if(await ask('Importar este backup? Os dados atuais serão substituídos.', 'Importar', true)){ DB.importObj(obj); toast('Backup importado'); render(); } }
       catch(err){ toast('Arquivo inválido: ' + err.message); }
     }
+    else if(s === 'update') checkUpdate(true);
     else if(s === 'demo') loadDemo();
     else if(s === 'wipe'){ if(await ask('Apagar <b>todos</b> os pacientes, prescrições e histórico deste aparelho?', 'Apagar tudo', true)){ DB.clearAll(); toast('Dados apagados'); render(); } }
   };
@@ -1190,6 +1192,38 @@ async function loadDemo(){
   nav('map');
 }
 
+
+/* =================== ATUALIZAÇÃO (app Android) =================== */
+const REPO = 'MULLERGuilherme/teste';
+const APK_URL = `https://github.com/${REPO}/releases/download/apk/MapaVet.apk`;
+const RELEASES_URL = `https://github.com/${REPO}/releases`;
+function appVersion(){ try{ return window.AndroidDB && AndroidDB.versionCode ? AndroidDB.versionCode() : 0; }catch(e){ return 0; } }
+function openExternal(url){ if(window.AndroidDB && AndroidDB.openUrl) AndroidDB.openUrl(url); else window.open(url, '_blank'); }
+async function checkUpdate(manual){
+  const cur = appVersion();
+  if(!cur){ if(manual) openExternal(RELEASES_URL); return; }
+  try{
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/tags/apk`, {signal: ctl.signal, cache:'no-store'});
+    clearTimeout(t);
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const rel = await r.json();
+    const m = /build\s+(\d+)/i.exec(rel.name || '');
+    const latest = m ? +m[1] : 0;
+    if(latest > cur) showUpdate(latest);
+    else if(manual) toast(`Você já está na versão mais recente (1.${cur})`);
+  }catch(e){
+    if(manual){ toast('Não consegui verificar. Abrindo a página de downloads…'); setTimeout(() => openExternal(RELEASES_URL), 800); }
+  }
+}
+function showUpdate(latest){
+  const b = $('#banner');
+  b.innerHTML = `Nova versão disponível (1.${latest}). <b style="text-decoration:underline">Toque para atualizar</b>`;
+  b.classList.remove('hidden'); b.style.cursor = 'pointer';
+  b.onclick = async () => {
+    if(await ask(`Baixar a versão 1.${latest}?<br><br>Depois do download, abra o arquivo <b>MapaVet.apk</b> e toque em <b>Atualizar</b>. Seus dados são mantidos.`, 'Baixar')) openExternal(APK_URL);
+  };
+}
 /* =================== boot =================== */
 (async function boot(){
   $('#backBtn').innerHTML = ICON.back; $('#fab').innerHTML = ICON.plus;
@@ -1199,6 +1233,7 @@ async function loadDemo(){
   await DB.init();
   if(DB.backend === 'mem'){ const b = $('#banner'); b.textContent = 'Atenção: este navegador não permite salvar dados. Use o app Android ou exporte um backup.'; b.classList.remove('hidden'); }
   render();
+  if(appVersion()) setTimeout(() => checkUpdate(false), 1500);
   setInterval(() => { if(!sheets.length && !$('.dialog-wrap') && state.route.name === 'map') render(); }, 60e3);
   document.addEventListener('visibilitychange', () => { if(!document.hidden && !sheets.length && state.route.name === 'map') render(); });
 })();

@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+// Número do build do GitHub Actions vira o versionCode (1 quando compilado localmente)
+def buildNo = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer
+
 android {
     namespace 'br.vet.mapa'
     compileSdk 34
@@ -10,15 +13,28 @@ android {
         applicationId 'br.vet.mapa'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode buildNo
+        versionName "1.${buildNo}"
+    }
+
+    // Chave fixa: todos os builds têm a mesma assinatura, então o APK novo
+    // instala por cima do antigo (atualização) sem perder os dados.
+    signingConfigs {
+        mapavet {
+            storeFile file('mapavet.keystore')
+            storePassword 'mapavet123'
+            keyAlias 'mapavet'
+            keyPassword 'mapavet123'
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig signingConfigs.mapavet
+        }
         release {
             minifyEnabled false
-            // Assina o release com a chave de debug para facilitar a instalação de teste
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.mapavet
         }
     }
 

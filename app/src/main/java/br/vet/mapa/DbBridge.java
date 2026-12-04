@@ -2,6 +2,8 @@ package br.vet.mapa;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
@@ -106,6 +108,26 @@ public class DbBridge {
         } finally {
             db.endTransaction();
         }
+    }
+
+    /** versionCode do app instalado (= número do build no GitHub). */
+    @JavascriptInterface
+    public int versionCode() {
+        try {
+            PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? (int) pi.getLongVersionCode() : pi.versionCode;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Abre um link no navegador (usado para baixar a atualização). */
+    @JavascriptInterface
+    public void openUrl(String url) {
+        if (url == null || !url.startsWith("https://")) return;
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(i);
     }
 
     /** Salva um arquivo de texto (backup) na pasta Download/MapaVet. Retorna mensagem para o usuário. */
