@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6fb8">
+<title>Mapa de Execução Vet</title>
+<style>
+:root{
+  --pri:#1f6fb8; --pri-d:#175a97; --pri-l:#e8f1fb;
+  --bg:#f2f4f7; --card:#fff; --tx:#1c2633; --mut:#6b7785; --line:#e2e7ee;
+  --done:#3c9a4b; --part:#e9a53a; --late:#e0503a; --now:#f07f1f; --fut:#5aa9e6; --off:#a3acb6;
+  --exec:#d9534f; --rel:#4a90d9; --oco:#5f6b77; --peso:#a8742c; --par:#139b9b;
+  --r:14px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:15px;
+  -webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:760px;margin:0 auto;background:var(--bg);position:relative}
+.topbar{flex:none;display:flex;align-items:center;gap:6px;min-height:56px;padding:calc(6px + env(safe-area-inset-top)) 8px 6px 14px;background:var(--pri);color:#fff}
+.topbar h1{flex:1;margin:0;font-size:19px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icon-btn{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;flex:none}
+.icon-btn:active{background:rgba(0,0,0,.12)}
+.icon-btn svg{width:22px;height:22px}
+#backBtn{margin-left:-8px}
+main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding-bottom:96px}
+main.map-view{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.bottomnav{flex:none;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.bottomnav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 7px;font-size:12px;color:var(--mut)}
+.bottomnav button svg{width:24px;height:24px}
+.bottomnav button.active{color:var(--pri);font-weight:600}
+.bottomnav button.active .nav-ic{background:var(--pri-l)}
+.nav-ic{display:grid;place-items:center;width:56px;height:30px;border-radius:15px}
+.fab{position:absolute;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:18px;background:var(--pri);color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px rgba(20,60,110,.35);z-index:5}
+.fab svg{width:28px;height:28px}
+.fab:active{transform:scale(.95)}
+
+/* ---------- MAP ---------- */
+.map-top{flex:none;background:#fff;border-bottom:1px solid var(--line);padding:10px 12px 8px}
+.datebar{display:flex;align-items:center;gap:8px}
+.nav-btn{width:40px;height:40px;border-radius:10px;background:#3b4652;color:#fff;display:grid;place-items:center;flex:none}
+.nav-btn svg{width:20px;height:20px}
+.date-btn{position:relative;flex:1;height:40px;border-radius:10px;background:#3b4652;color:#fff;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:15px}
+.date-btn svg{width:18px;height:18px;opacity:.85}
+.date-btn input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0}
+.today-btn{height:40px;padding:0 12px;border-radius:10px;background:var(--pri-l);color:var(--pri);font-weight:600;flex:none}
+.map-sub{display:flex;align-items:center;gap:8px;margin-top:8px}
+.stats{flex:1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.stats::-webkit-scrollbar{display:none}
+.stat{flex:none;display:flex;align-items:center;gap:5px;font-size:12px;padding:4px 8px;border-radius:20px;background:var(--bg);color:var(--tx);white-space:nowrap}
+.stat i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.seg{display:flex;background:var(--bg);border-radius:10px;padding:3px;flex:none}
+.seg button{padding:5px 11px;border-radius:8px;font-size:13px;color:var(--mut);font-weight:600}
+.seg button.on{background:#fff;color:var(--pri);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+.grid-wrap{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;background:#fff;position:relative}
+.grid{display:grid;grid-template-columns:112px repeat(24,46px);width:max-content;padding-bottom:110px}
+.g-corner,.g-hour{position:sticky;top:0;z-index:2;background:#fff;height:34px;display:grid;place-items:center;font-size:12.5px;font-weight:700;border-bottom:1px solid var(--line)}
+.g-corner{left:0;z-index:4;justify-content:start;padding-left:10px;color:var(--mut);font-weight:600;border-right:1px solid var(--line)}
+.g-hour{color:#3b4652}
+.g-hour.nowc{background:var(--pri);color:#fff;border-radius:8px 8px 0 0}
+.g-name{position:sticky;left:0;z-index:1;background:#fff;display:flex;align-items:center;gap:7px;padding:6px 6px 6px 8px;text-align:left;border-bottom:1px solid var(--line);border-right:1px solid var(--line);border-left:4px solid var(--pc,#ccc);min-height:64px;overflow:hidden}
+.g-name:active{background:#f6f8fa}
+.g-nm{display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.g-nm b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-nm small{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-cell{border-bottom:1px solid var(--line);border-right:1px solid #eef1f5;display:grid;place-items:center;min-height:64px}
+.g-cell:active{background:var(--pri-l)}
+.g-cell.nowc{background:#eef5fd}
+.dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:13px;box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.s-done{background:var(--done)} .s-partial{background:var(--part)} .s-late{background:var(--late)}
+.s-now{background:var(--now);animation:pulse 1.6s infinite} .s-future{background:var(--fut)} .s-off{background:var(--off)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(240,127,31,.55)}70%{box-shadow:0 0 0 9px rgba(240,127,31,0)}100%{box-shadow:0 0 0 0 rgba(240,127,31,0)}}
+.legend{position:sticky;left:0;display:flex;flex-wrap:wrap;gap:6px 12px;padding:12px;font-size:12px;color:var(--mut);width:min(100vw,760px)}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend i{width:11px;height:11px;border-radius:50%;display:inline-block}
+
+.list-wrap{flex:1;overflow:auto;padding:4px 12px 110px}
+.list-opts{display:flex;align-items:center;justify-content:space-between;padding:8px 2px;font-size:13.5px;color:var(--mut)}
+.lh{display:flex;align-items:center;gap:8px;margin:14px 2px 6px;font-weight:700;font-size:14px;color:#3b4652}
+.lh.nowh{color:var(--pri)}
+.lh.nowh::after{content:"agora";font-size:11px;background:var(--pri);color:#fff;border-radius:10px;padding:1px 7px;font-weight:600}
+.li{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:10px 10px 10px 12px;margin-bottom:8px;border-left:5px solid var(--off);box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.li.st-done{border-left-color:var(--done)} .li.st-late{border-left-color:var(--late)} .li.st-now{border-left-color:var(--now)} .li.st-future{border-left-color:var(--fut)}
+.li-main{flex:1;min-width:0}
+.li-pt{font-size:12.5px;color:var(--mut);font-weight:600}
+.li-proc{font-weight:600;font-size:14.5px;margin:1px 0;word-break:break-word}
+.li-meta{font-size:12.5px;color:var(--mut)}
+.chk{width:42px;height:42px;border-radius:50%;border:2px solid #cfd6de;display:grid;place-items:center;flex:none;color:#fff}
+.chk svg{width:22px;height:22px}
+.chk.on{background:var(--done);border-color:var(--done)}
+.chk.no{background:var(--off);border-color:var(--off)}
+.chk:not(.on):not(.no){color:#b3bcc6}
+.chk:active{transform:scale(.93)}
+
+/* ---------- Generic ---------- */
+.pad{padding:12px}
+.card{background:#fff;border-radius:var(--r);box-shadow:0 1px 3px rgba(16,24,40,.06);border:1px solid #edf0f4}
+.empty{text-align:center;color:var(--mut);padding:42px 24px}
+.empty svg{width:56px;height:56px;color:#c3cbd4}
+.empty h3{color:var(--tx);margin:10px 0 6px;font-size:17px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:44px;padding:0 16px;border-radius:11px;font-weight:600;background:#eef1f5;color:#2e3a46;white-space:nowrap}
+.btn svg{width:18px;height:18px}
+.btn:active{filter:brightness(.94)}
+.btn.pri{background:var(--pri);color:#fff}
+.btn.ok{background:#4cae4c;color:#fff}
+.btn.danger{background:#fdecea;color:#c0392b}
+.btn.block{width:100%}
+.btn.sm{height:36px;padding:0 12px;font-size:13.5px;border-radius:9px}
+.row{display:flex;gap:10px;align-items:center}
+.row>*{min-width:0}
+.grow{flex:1}
+.muted{color:var(--mut)}
+.small{font-size:12.5px}
+
+.avatar{border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-weight:700;overflow:hidden;background:var(--pc,#8a96a3)}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* ---------- Patients ---------- */
+.search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:0 12px;height:46px}
+.search svg{width:20px;height:20px;color:var(--mut)}
+.search input{flex:1;border:0;outline:0;background:none;height:100%;font-size:16px}
+.chips{display:flex;gap:8px;margin:10px 0;overflow-x:auto;scrollbar-width:none}
+.chip{flex:none;height:34px;padding:0 14px;border-radius:17px;background:#fff;border:1px solid var(--line);font-size:13.5px;font-weight:600;color:#4a5562}
+.chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.pcard{display:flex;gap:12px;align-items:center;padding:12px;margin-bottom:10px;border-left:5px solid var(--pc,#ccc);width:100%;text-align:left}
+.pcard:active{background:#f7f9fb}
+.pc-main{flex:1;min-width:0}
+.pc-name{font-weight:700;font-size:16px}
+.pc-name small{color:var(--mut);font-weight:500;font-style:italic}
+.pc-sub{font-size:12.5px;color:var(--mut);margin-top:2px;line-height:1.35}
+.pc-tags{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.tag{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--bg);color:#4a5562}
+.tag.red{background:#fdecea;color:#c0392b}.tag.blue{background:var(--pri-l);color:var(--pri)}.tag.green{background:#e8f5ea;color:#2e7d3a}.tag.gray{background:#eceff2;color:#68737e}
+
+.hero{padding:16px;display:flex;gap:14px;align-items:center;border-top:5px solid var(--pc,#ccc)}
+.hero-photo{position:relative;flex:none}
+.hero-photo .cam{position:absolute;right:-2px;bottom:-2px;width:32px;height:32px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;border:3px solid #fff}
+.hero-photo .cam svg{width:15px;height:15px}
+.hero h2{margin:0;font-size:21px}
+.hero h2 small{font-weight:500;color:var(--mut);font-style:italic;font-size:15px}
+.hero .sub{font-size:13px;color:var(--mut);margin-top:3px;font-style:italic;line-height:1.35}
+.hero .meta{font-size:13px;margin-top:6px;line-height:1.45}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.quick button{background:#fff;border:1px solid #edf0f4;border-radius:12px;padding:10px 4px 8px;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:#3b4652;line-height:1.15;text-align:center}
+.quick button svg{width:24px;height:24px}
+.quick button:active{background:#f3f6f9}
+.tabs{display:flex;border-bottom:2px solid var(--line);margin:4px 0 12px;position:sticky;top:-1px;background:var(--bg);z-index:3}
+.tabs button{flex:1;padding:12px 0;font-weight:600;color:var(--mut);display:flex;align-items:center;justify-content:center;gap:6px;border-bottom:3px solid transparent;margin-bottom:-2px}
+.tabs button svg{width:18px;height:18px}
+.tabs button.on{color:var(--pri);border-bottom-color:var(--pri)}
+
+/* timeline */
+.hist-tools{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.filters{display:flex;gap:6px;overflow-x:auto;flex:1;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.fchip{flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:#fff;border:1px solid var(--line);color:var(--c)}
+.fchip svg{width:20px;height:20px}
+.fchip.on{background:var(--c);color:#fff;border-color:var(--c)}
+.fchip.all{width:auto;padding:0 12px;font-size:13px;font-weight:600;color:#4a5562}
+.fchip.all.on{background:#3b4652;color:#fff;border-color:#3b4652}
+.tl-item{display:flex;gap:10px;margin-bottom:14px}
+.tl-when{width:52px;flex:none;text-align:right;padding-top:2px}
+.tl-when small{display:block;font-size:12px;color:#a0a9b3}
+.tl-when b{display:block;font-size:19px;font-weight:500;color:var(--c);letter-spacing:-.5px}
+.tl-card{flex:1;min-width:0;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #edf0f4;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.tl-head{background:var(--c);color:#fff;padding:9px 12px;font-size:15.5px;font-weight:600;display:flex;align-items:center;gap:8px}
+.tl-head span{flex:1;min-width:0;word-break:break-word}
+.tl-head svg{width:18px;height:18px;flex:none;opacity:.9}
+.tl-body{padding:10px 12px 4px;font-size:14px;line-height:1.5}
+.tl-by{font-size:12.5px;color:var(--mut);font-style:italic;margin-bottom:6px}
+.tl-text{white-space:pre-wrap;word-break:break-word}
+.tl-actions{display:flex;justify-content:flex-end;gap:2px;padding:0 4px 4px}
+.tl-actions button{width:38px;height:36px;display:grid;place-items:center;color:#8a96a3;border-radius:8px}
+.tl-actions button svg{width:18px;height:18px}
+.ptable{width:100%;border-collapse:collapse;font-size:13.5px}
+.ptable td{padding:4px 0;border-bottom:1px dashed #edf0f4;vertical-align:top}
+.ptable td:first-child{color:var(--mut);width:46%;padding-right:8px}
+
+.rx{padding:12px;margin-bottom:10px;border-left:5px solid var(--done)}
+.rx.susp{border-left-color:var(--off);opacity:.75}
+.rx-name{font-weight:700;font-size:15px;word-break:break-word}
+.rx-meta{font-size:12.5px;color:var(--mut);margin-top:4px;line-height:1.45}
+.rx-times{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.rx-times span{font-size:12px;font-weight:600;padding:3px 8px;border-radius:8px;color:#fff}
+.rx-actions{display:flex;gap:8px;margin-top:10px}
+
+/* settings */
+.set-group{margin-bottom:16px}
+.set-group h4{margin:6px 4px 8px;font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.set-item{display:flex;align-items:center;gap:12px;padding:14px;border-bottom:1px solid #f0f2f5;width:100%;text-align:left}
+.set-item:last-child{border-bottom:0}
+.set-item svg{width:22px;height:22px;color:var(--pri);flex:none}
+.set-item .t{flex:1}
+.set-item .t small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}
+
+/* ---------- Sheets ---------- */
+.sheet-wrap{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.sheet-backdrop{position:absolute;inset:0;background:rgba(15,23,32,.5);opacity:0;transition:opacity .2s}
+.sheet{position:relative;width:100%;max-width:760px;max-height:92vh;max-height:92dvh;background:#fff;border-radius:18px 18px 0 0;display:flex;flex-direction:column;transform:translateY(100%);transition:transform .22s ease-out;padding-bottom:env(safe-area-inset-bottom)}
+.sheet.full{height:92vh;height:92dvh}
+.sheet-wrap.open .sheet-backdrop{opacity:1}
+.sheet-wrap.open .sheet{transform:none}
+.sheet-grab{width:40px;height:4px;border-radius:2px;background:#d5dbe2;margin:8px auto 0;flex:none}
+.sheet-head{display:flex;align-items:center;padding:4px 6px 6px 16px;border-bottom:1px solid #eef1f4;flex:none}
+.sheet-head h2{flex:1;margin:0;font-size:18px;font-weight:600;color:#3b4652}
+.sheet-head .icon-btn{color:#9aa4ae}
+.sheet-body{flex:1;overflow:auto;padding:14px 16px 18px;-webkit-overflow-scrolling:touch}
+.sheet-foot{flex:none;display:flex;gap:10px;justify-content:flex-end;padding:10px 16px;border-top:1px solid #eef1f4;background:#f8f9fb}
+.sheet-foot .btn{flex:1;max-width:220px}
+
+.pt-head{display:flex;gap:12px;align-items:center;padding-bottom:12px;border-bottom:1px solid #eef1f4;margin-bottom:12px}
+.pt-head .nm{font-size:19px;font-weight:600}
+.pt-head .nm small{color:var(--mut);font-style:italic;font-weight:400;font-size:15px}
+.pt-head .sub{font-size:12.5px;color:var(--mut);font-style:italic;line-height:1.35}
+.prog-when{font-size:17px;margin-bottom:12px}
+.sched-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f0f2f5}
+.sched-row:last-child{border-bottom:0}
+.sched-main{flex:1;min-width:0;text-align:left}
+.sched-label{font-weight:600;font-size:14.5px;word-break:break-word}
+.sched-meta{font-size:12.5px;color:var(--mut);margin-top:2px}
+.sched-meta b{font-weight:600}
+.stxt-done{color:var(--done)}.stxt-late{color:var(--late)}.stxt-now{color:var(--now)}.stxt-future{color:var(--fut)}.stxt-off{color:var(--off)}
+.btn-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.btn-grid .btn{width:100%;font-size:14px;padding:0 8px}
+
+.f{margin-bottom:14px}
+.f label,.flabel{display:block;font-size:13.5px;color:#4a5562;margin-bottom:5px;font-weight:500}
+.f label .req{color:var(--late)}
+.inp,select.inp,textarea.inp{width:100%;height:46px;border:1px solid #d3dae2;border-radius:10px;padding:0 12px;background:#fff;outline:0;font-size:16px;-webkit-appearance:none;appearance:none}
+select.inp{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236b7785' stroke-width='1.6' fill='none'/%3E%3C/svg%3E") no-repeat right 12px center;padding-right:32px}
+textarea.inp{height:auto;min-height:96px;padding:10px 12px;line-height:1.45;resize:vertical}
+.inp:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(31,111,184,.15)}
+.inp[readonly],.inp:disabled{background:#eceff2;color:#5d6873}
+.inp.err{border-color:var(--late);box-shadow:0 0 0 3px rgba(224,80,58,.15)}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.f3{display:grid;grid-template-columns:1.25fr 1fr auto;gap:8px;align-items:end}
+.f3>*{min-width:0}
+.f3 .inp{padding:0 8px;font-size:15px}
+.f3 .btn{padding:0 12px}
+.hint{font-size:12px;color:var(--mut);margin-top:4px}
+.photo-pick{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+.photo-pick .avatar{width:84px;height:84px;font-size:28px}
+.colors{display:flex;gap:10px;flex-wrap:wrap}
+.colors button{width:34px;height:34px;border-radius:50%;background:var(--c);border:3px solid #fff;box-shadow:0 0 0 1px #d3dae2}
+.colors button.on{box-shadow:0 0 0 3px var(--c)}
+.param{padding:10px 0;border-bottom:1px solid #f0f2f5}
+.param .flabel{font-weight:600;color:#2e3a46}
+.param .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.param .inp{height:42px;font-size:15px}
+.preview{font-size:12.5px;color:var(--mut);background:var(--bg);border-radius:10px;padding:8px 10px;line-height:1.5}
+.menu-list button{display:flex;align-items:center;gap:14px;width:100%;padding:14px 4px;border-bottom:1px solid #f0f2f5;text-align:left;font-size:15.5px;font-weight:500}
+.menu-list button:last-child{border-bottom:0}
+.menu-list button .mi{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--c,#eef1f5);color:#fff;flex:none}
+.menu-list button .mi svg{width:21px;height:21px}
+.menu-list button small{display:block;font-size:12.5px;color:var(--mut);font-weight:400}
+
+.dialog-wrap{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(15,23,32,.5);padding:24px}
+.dialog{background:#fff;border-radius:16px;max-width:360px;width:100%;padding:20px 18px 14px}
+.dialog p{margin:0 0 16px;line-height:1.45}
+.dialog .row{justify-content:flex-end}
+#toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translate(-50%,-16px);background:#26313c;color:#fff;padding:11px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.2s;z-index:90;max-width:88vw;text-align:center;pointer-events:none}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.banner{background:#fff6e0;color:#7a5a12;font-size:12.5px;padding:8px 12px;text-align:center}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <button id="backBtn" class="icon-btn hidden" aria-label="Voltar"></button>
+    <h1 id="title">Mapa de execução</h1>
+    <div id="topActions"></div>
+  </header>
+  <div id="banner" class="banner hidden"></div>
+  <main id="view"></main>
+  <button class="fab" id="fab" aria-label="Adicionar"></button>
+  <nav class="bottomnav">
+    <button data-nav="map"><span class="nav-ic" data-ic="grid"></span>Mapa</button>
+    <button data-nav="patients"><span class="nav-ic" data-ic="paw"></span>Pacientes</button>
+    <button data-nav="settings"><span class="nav-ic" data-ic="gear"></span>Ajustes</button>
+  </nav>
+</div>
+<div id="sheetRoot"></div>
+<div id="toast"></div>
+<input type="file" id="fileInput" accept="image/*" class="hidden">
+<input type="file" id="importInput" accept=".txt,.json,text/plain,application/json" class="hidden">
+
+<script>
+'use strict';
+/* =================== utils =================== */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const pad = n => String(n).padStart(2, '0');
+const HOUR = 3600e3;
+function toLocal(d){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function parseLocal(s){ if(!s) return null; const [d, t = '00:00'] = s.split('T'); const [y, m, da] = d.split('-').map(Number); const [h, mi] = t.split(':').map(Number); return new Date(y, m-1, da, h||0, mi||0); }
+function dateKey(d){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function startOfDay(d){ return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function addDays(d, n){ return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes()); }
+function fmtDate(s){ if(!s) return ''; const [y,m,d] = s.slice(0,10).split('-'); return `${d}/${m}/${y}`; }
+function fmtTime(s){ return s ? s.slice(11,16) : ''; }
+function fmtDT(s){ return s ? `${fmtDate(s)} às ${fmtTime(s)}` : ''; }
+function fmtDTs(s){ if(!s) return ''; const [y,m,d] = s.slice(0,10).split('-'); return `${d}/${m}/${y.slice(2)} às ${fmtTime(s)}`; }
+const nowLocal = () => toLocal(new Date());
+function parseNum(v){ if(v === '' || v == null) return null; const n = Number(String(v).replace(',', '.')); return isFinite(n) ? n : null; }
+function fmtNum(n, dec){ if(n == null || n === '') return ''; return Number(n).toLocaleString('pt-BR', {minimumFractionDigits: dec ?? 0, maximumFractionDigits: dec ?? 3}); }
+function fmtKg(n){ return n == null ? '' : `${fmtNum(n, 3)} kg`; }
+const WEEK = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+function ageStr(birth){
+  if(!birth) return '';
+  const b = parseLocal(birth), n = new Date();
+  let m = (n.getFullYear()-b.getFullYear())*12 + (n.getMonth()-b.getMonth());
+  if(n.getDate() < b.getDate()) m--;
+  if(m < 0) return '';
+  const y = Math.floor(m/12), mm = m % 12;
+  const ys = y ? `${y} ano${y>1?'s':''}` : '', ms = mm ? `${mm} ${mm>1?'meses':'mês'}` : '';
+  if(!y && !mm) return 'menos de 1 mês';
+  return [ys, ms].filter(Boolean).join(' e ');
+}
+function ageParts(birth){ if(!birth) return ['','']; const b = parseLocal(birth), n = new Date(); let m = (n.getFullYear()-b.getFullYear())*12 + (n.getMonth()-b.getMonth()); if(n.getDate() < b.getDate()) m--; m = Math.max(0,m); return [Math.floor(m/12), m%12]; }
+
+/* =================== icons =================== */
+const I = (p, extra='') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${p}</svg>`;
+const ICON = {
+  grid: I('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 4v17M13 9v12M18 9v12"/>'),
+  paw: I('<circle cx="11" cy="4.5" r="2"/><circle cx="18" cy="8.5" r="2"/><circle cx="4" cy="8.5" r="2"/><path d="M8.5 13.5c1-2 2-3 3.5-3s2.5 1 3.5 3c1 2 3 3 2.5 5-.4 1.6-2.5 2-4 1.5-1.3-.4-2.7-.4-4 0-1.5.5-3.6.1-4-1.5-.5-2 1.5-3 2.5-5z"/>'),
+  gear: I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/>'),
+  plus: I('<path d="M12 5v14M5 12h14"/>', 'stroke-width="2.4"'),
+  back: I('<path d="M19 12H5M12 19l-7-7 7-7"/>'),
+  x: I('<path d="M18 6 6 18M6 6l12 12"/>'),
+  left: I('<path d="m15 18-6-6 6-6"/>', 'stroke-width="2.6"'),
+  right: I('<path d="m9 18 6-6-6-6"/>', 'stroke-width="2.6"'),
+  cal: I('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
+  cam: I('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>'),
+  check: I('<path d="M20 6 9 17l-5-5"/>', 'stroke-width="3"'),
+  clock: I('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'),
+  book: I('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7M9 11h5"/>'),
+  info: I('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>', 'stroke-width="2.4"'),
+  gauge: I('<path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/><circle cx="12" cy="14" r="1.2"/>'),
+  pulse: I('<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'),
+  syringe: I('<path d="m18 2 4 4M17 7l3-3M19 9 8.7 19.3a2.4 2.4 0 0 1-3.4 0l-.6-.6a2.4 2.4 0 0 1 0-3.4L15 5M9 11l4 4M5 19l-3 3M14 4l6 6"/>'),
+  edit: I('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  trash: I('<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'),
+  search: I('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
+  down: I('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>'),
+  up: I('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>'),
+  user: I('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
+  more: I('<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>', 'stroke-width="3"'),
+  rx: I('<path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9"/><path d="M14 3h7v7M10 14 21 3"/>'),
+  clip: I('<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11v6M9 14h6"/>'),
+  sortd: I('<path d="M3 6h13M3 12h9M3 18h5M17 10v10M14 17l3 3 3-3"/>'),
+  sortu: I('<path d="M3 6h5M3 12h9M3 18h13M17 14V4M14 7l3-3 3 3"/>'),
+  db: I('<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>'),
+  sparkle: I('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>'),
+  home: I('<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>'),
+};
+
+/* =================== storage =================== */
+const COLLS = ['patients','prescriptions','schedules','records','settings'];
+const DB = {
+  data: {}, backend: 'mem', mode: 'memória',
+  async init(){
+    COLLS.forEach(c => this.data[c] = new Map());
+    if(window.AndroidDB){
+      try{
+        for(const c of COLLS) JSON.parse(AndroidDB.all(c)).forEach(o => this.data[c].set(o.id, o));
+        this.backend = 'native'; this.mode = 'SQLite no aparelho'; return;
+      }catch(e){ console.error(e); }
+    }
+    try{
+      this.idb = await new Promise((res, rej) => {
+        const rq = indexedDB.open('mapavet', 1);
+        rq.onupgradeneeded = () => COLLS.forEach(c => { if(!rq.result.objectStoreNames.contains(c)) rq.result.createObjectStore(c, {keyPath:'id'}); });
+        rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error);
+        setTimeout(() => rej(new Error('timeout')), 4000);
+      });
+      for(const c of COLLS){
+        const all = await new Promise((res, rej) => { const r = this.idb.transaction(c).objectStore(c).getAll(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+        all.forEach(o => this.data[c].set(o.id, o));
+      }
+      this.backend = 'idb'; this.mode = 'IndexedDB do navegador'; return;
+    }catch(e){ console.warn('IDB indisponível', e); }
+    try{
+      localStorage.setItem('mv__t', '1');
+      for(const c of COLLS) JSON.parse(localStorage.getItem('mv_' + c) || '[]').forEach(o => this.data[c].set(o.id, o));
+      this.backend = 'ls'; this.mode = 'localStorage do navegador'; return;
+    }catch(e){}
+    this.backend = 'mem'; this.mode = 'memória (não persiste!)';
+  },
+  all(c){ return [...this.data[c].values()]; },
+  get(c, id){ return this.data[c].get(id); },
+  put(c, o){ this.putMany(c, [o]); return o; },
+  putMany(c, arr){
+    if(!arr.length) return;
+    const now = Date.now();
+    arr.forEach(o => { o.updatedAt = now; this.data[c].set(o.id, o); });
+    this._write(c, arr, []);
+  },
+  del(c, id){ this.delMany(c, [id]); },
+  delMany(c, ids){ if(!ids.length) return; ids.forEach(id => this.data[c].delete(id)); this._write(c, [], ids); },
+  _write(c, puts, dels){
+    try{
+      if(this.backend === 'native'){
+        if(puts.length) AndroidDB.putMany(c, JSON.stringify(puts));
+        if(dels.length) AndroidDB.delMany(c, JSON.stringify(dels));
+      }else if(this.backend === 'idb'){
+        const tx = this.idb.transaction(c, 'readwrite'), st = tx.objectStore(c);
+        puts.forEach(o => st.put(o)); dels.forEach(id => st.delete(id));
+        tx.onerror = () => toast('Erro ao salvar: ' + (tx.error && tx.error.message));
+      }else if(this.backend === 'ls'){
+        clearTimeout(this['_t' + c]);
+        this['_t' + c] = setTimeout(() => { try{ localStorage.setItem('mv_' + c, JSON.stringify(this.all(c))); }catch(e){ toast('Armazenamento cheio'); } }, 150);
+      }
+    }catch(e){ console.error(e); toast('Erro ao salvar: ' + e.message); }
+  },
+  clearAll(){ for(const c of COLLS){ const ids = [...this.data[c].keys()]; this.delMany(c, ids); } },
+  exportObj(){ const data = {}; COLLS.forEach(c => data[c] = this.all(c)); return {app:'MapaVet', version:1, exportedAt: nowLocal(), data}; },
+  importObj(obj){
+    if(!obj || !obj.data) throw new Error('Arquivo inválido');
+    this.clearAll();
+    for(const c of COLLS) if(Array.isArray(obj.data[c])) this.putMany(c, obj.data[c].filter(o => o && o.id));
+  }
+};
+function settings(){ return DB.get('settings', 'main') || {id:'main', userName:'Plantonista'}; }
+function saveSettings(s){ DB.put('settings', Object.assign(settings(), s)); }
+function userName(){ return settings().userName || 'Plantonista'; }
+
+/* =================== domain =================== */
+const COLORS = ['#3c9a4b','#f2c94c','#5aa9e6','#e0503a','#9b59b6','#e67e22','#16a3a3','#e86fa8','#7f8c8d'];
+const STATUS = {programada:'Programada', realizada:'Realizada', nao_realizada:'Não realizada', cancelada:'Cancelada'};
+const ROUTES = ['Oral','Subcutânea','Intravenosa','Intramuscular','Tópica','Oftálmica','Otológica','Retal','Inalatória','Transdérmica','Sonda'];
+const UNITS = ['ml','mg','mcg','comprimido','gota(s)','UI','g','sachê','aplicação'];
+const FREQS = [[1,'a cada 1h'],[2,'a cada 2h'],[3,'a cada 3h'],[4,'a cada 4h'],[6,'a cada 6h'],[8,'a cada 8h'],[12,'a cada 12h'],[24,'a cada 24h'],[48,'a cada 48h'],[72,'a cada 72h'],[0,'Dose única']];
+const REC = {
+  execucao:  {label:'Execuções',          title:'Execução',            c:'var(--exec)', ic:'syringe'},
+  relatorio: {label:'Relatórios médicos', title:'Relatório médico',    c:'var(--rel)',  ic:'book'},
+  ocorrencia:{label:'Ocorrências',        title:'Ocorrência',          c:'var(--oco)',  ic:'info'},
+  peso:      {label:'Peso',               title:'Peso',                c:'var(--peso)', ic:'gauge'},
+  parametros:{label:'Parâmetros',         title:'Parâmetros clínicos', c:'var(--par)',  ic:'pulse'},
+};
+const PARAMS = [
+  {k:'fc', label:'Frequência Cardíaca', t:'num', ph:'bpm'},
+  {k:'fr', label:'Frequência Respiratória', t:'sel', o:['Eupneico','Taquipneico','Bradipneico','Dispneico','Ofegante'], ph:'mpm'},
+  {k:'temp', label:'Temperatura', t:'num', ph:'°C'},
+  {k:'mucosa', label:'Mucosa', t:'sel', o:['Normocorada','Hipocorada','Hipercorada','Pálida','Ictérica','Cianótica']},
+  {k:'comport', label:'Comportamento', t:'sel', o:['Alerta','Calmo','Apático','Deprimido','Agitado','Agressivo','Sedado','Comatoso']},
+  {k:'vomito', label:'Vômito', t:'text'},
+  {k:'fezes', label:'Fezes', t:'sel', o:['Normais','Pastosas','Diarreicas','Com sangue','Melena','Ausentes'], ph:'Conteúdo'},
+  {k:'hidrat', label:'Hidratação', t:'text'},
+  {k:'urina', label:'Urina', t:'text'},
+  {k:'paliat', label:'Cuidados paliativos especiais', t:'sel', o:['Troca de decúbito','Aquecimento','Higienização','Compressa','Sondagem','Massagem','Outros']},
+  {k:'glicose', label:'Glicose', t:'num', ph:'mg/dL'},
+  {k:'apetite', label:'Apetite', t:'sel', o:['Normorexia','Hiporexia','Anorexia','Polifagia','Alimentação assistida','Via sonda'], ph:'Quantidade'},
+  {k:'acesso', label:'Acesso venoso', t:'sel', o:['Viável','Inviável','Trocado','Retirado','Sem acesso']},
+  {k:'fluido', label:'Fluidoterapia', t:'sel', o:['Ringer com lactato','NaCl 0,9%','Glicose 5%','Ringer simples','Suspensa','Sem fluido']},
+  {k:'aditivos', label:'Aditivos de fluidoterapia', t:'sel', o:['Nenhum','KCl','Glicose','Complexo B','Bicarbonato','Outros']},
+  {k:'dor', label:'Presença de dor', t:'sel', o:['Ausente','Leve','Moderada','Intensa']},
+  {k:'pa', label:'Pressão Arterial', t:'text', ph:'mmHg'},
+];
+
+function patients(includeDischarged){ return DB.all('patients').filter(p => includeDischarged || !p.discharged).sort((a,b) => a.name.localeCompare(b.name, 'pt-BR')); }
+function patientSub(p){ return [p.species, p.sex, p.breed, ageStr(p.birth), p.weight != null ? fmtKg(p.weight) : ''].filter(Boolean).join(', '); }
+function initials(n){ return (n||'?').trim().split(/\s+/).slice(0,2).map(w => w[0]).join('').toUpperCase(); }
+function avatar(p, size){ const s = size || 40; return `<span class="avatar" style="width:${s}px;height:${s}px;font-size:${Math.round(s*.38)}px;--pc:${p.color||'#8a96a3'}">${p.photo ? `<img src="${p.photo}" alt="">` : esc(initials(p.name))}</span>`; }
+function nextRecordNo(){ const nums = DB.all('patients').map(p => parseInt(p.recordNo, 10)).filter(n => !isNaN(n)); return String(nums.length ? Math.max(...nums) + 1 : 1001); }
+function fmtDose(v){ return v == null || v === '' ? '' : fmtNum(v); }
+function rxLabel(r){
+  let s = (r.name || '').toUpperCase();
+  if(r.dose != null && r.dose !== '') s += `, ${fmtDose(r.dose)} ${r.unit || ''}`.trimEnd();
+  if(r.route) s += `, via ${r.route}`;
+  if(r.interval) s += `, a cada ${r.interval}h`;
+  else if(r.single) s += r.adhoc ? ' (avulso)' : ', dose única';
+  return s;
+}
+
+/* schedule generation */
+function ensureSchedules(){
+  const view = state.date;
+  let horizon = Math.max(Date.now() + 48*HOUR, addDays(view, 1).getTime() + 24*HOUR);
+  const existing = new Set(DB.all('schedules').map(s => s.prescriptionId + '|' + s.scheduledAt));
+  const out = [];
+  for(const r of DB.all('prescriptions')){
+    if(r.status !== 'ativa') continue;
+    const p = DB.get('patients', r.patientId); if(!p || p.discharged) continue;
+    const start = parseLocal(r.start).getTime();
+    const end = r.end ? parseLocal(r.end).getTime() : Infinity;
+    const lim = Math.min(horizon, end);
+    if(!r.interval){
+      if(!existing.has(r.id + '|' + r.start)) out.push(newSched(r, r.start));
+      continue;
+    }
+    const step = r.interval * HOUR;
+    let i = 0;
+    for(let t = start; t < lim && i < 6000; t += step, i++){
+      const s = toLocal(new Date(t));
+      if(!existing.has(r.id + '|' + s)){ out.push(newSched(r, s)); existing.add(r.id + '|' + s); }
+    }
+  }
+  DB.putMany('schedules', out);
+}
+function newSched(r, at){ return {id: uid(), prescriptionId: r.id, patientId: r.patientId, scheduledAt: at, status: 'programada', doneAt: null, notes: ''}; }
+function schedStatus(s){
+  if(s.status === 'realizada') return 'done';
+  if(s.status !== 'programada') return 'off';
+  const t = parseLocal(s.scheduledAt).getTime(), n = Date.now();
+  if(t < n - 30*60e3) return 'late';
+  if(t <= n + 30*60e3) return 'now';
+  return 'future';
+}
+function slotStatus(items){
+  if(!items.length) return null;
+  const st = items.map(schedStatus);
+  const pend = st.filter(x => x === 'late' || x === 'now' || x === 'future');
+  const done = st.filter(x => x === 'done').length;
+  if(!pend.length) return done ? 'done' : 'off';
+  if(pend.includes('late')) return done ? 'partial' : 'late';
+  if(pend.includes('now')) return 'now';
+  return done ? 'partial' : 'future';
+}
+const ST_TXT = {done:'Realizada', late:'Atrasada', now:'Agora', future:'Programada', off:'Não realizada'};
+function schedText(s){
+  const k = schedStatus(s);
+  if(s.status === 'realizada') return `<span class="stxt-done">Realizada</span> em ${fmtTime(s.doneAt)}${s.doneAt && s.doneAt.slice(0,10) !== s.scheduledAt.slice(0,10) ? ' de ' + fmtDate(s.doneAt).slice(0,5) : ''}${s.doneBy ? ' · ' + esc(s.doneBy) : ''}`;
+  if(s.status === 'cancelada') return `<span class="stxt-off">Cancelada</span>`;
+  if(s.status === 'nao_realizada') return `<span class="stxt-off">Não realizada</span>`;
+  return `<span class="stxt-${k}">${ST_TXT[k]}</span>`;
+}
+function markDone(s, at, notes){
+  s.status = 'realizada'; s.doneAt = at || nowLocal(); s.doneBy = userName();
+  if(notes != null) s.notes = notes;
+  DB.put('schedules', s); syncExecRecord(s);
+}
+function syncExecRecord(s){
+  const r = DB.get('prescriptions', s.prescriptionId);
+  let rec = DB.all('records').find(x => x.scheduleId === s.id);
+  if(s.status === 'realizada' || s.status === 'nao_realizada'){
+    const at = s.status === 'realizada' ? s.doneAt : (s.doneAt || nowLocal());
+    rec = Object.assign(rec || {id: uid(), patientId: s.patientId, type:'execucao', scheduleId: s.id, createdAt: nowLocal(), author: userName()}, {
+      at, title: (s.status === 'realizada' ? 'Execução: ' : 'Não realizado: ') + (r ? r.name.toUpperCase() : 'Procedimento'),
+      text: s.notes || '', data: {scheduledAt: s.scheduledAt, doneAt: s.status === 'realizada' ? s.doneAt : null, label: r ? rxLabel(r) : '', status: s.status}
+    });
+    DB.put('records', rec);
+  }else if(rec) DB.del('records', rec.id);
+}
+
+/* =================== UI infra =================== */
+const state = { route:{name:'map'}, stack:[], date: startOfDay(new Date()), mapMode:'grid', onlyPending:false, patFilter:'int', patSearch:'', histFilter:'all', histDesc:true, scrolledFor:null };
+const sheets = [];
+function openSheet({title, html, footer, full, onMount}){
+  const w = document.createElement('div'); w.className = 'sheet-wrap';
+  w.innerHTML = `<div class="sheet-backdrop"></div><div class="sheet ${full ? 'full' : ''}" role="dialog"><div class="sheet-grab"></div><div class="sheet-head"><h2>${esc(title)}</h2><button class="icon-btn sheet-x" aria-label="Fechar">${ICON.x}</button></div><div class="sheet-body">${html}</div>${footer ? `<div class="sheet-foot">${footer}</div>` : ''}</div>`;
+  $('#sheetRoot').append(w);
+  requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add('open')));
+  w.querySelector('.sheet-backdrop').onclick = () => closeSheet(w);
+  w.querySelector('.sheet-x').onclick = () => closeSheet(w);
+  sheets.push(w);
+  if(onMount) onMount(w);
+  return w;
+}
+function closeSheet(w){ w = w || sheets[sheets.length-1]; if(!w) return; const i = sheets.indexOf(w); if(i >= 0) sheets.splice(i, 1); w.classList.remove('open'); setTimeout(() => w.remove(), 230); if(w._onClose) w._onClose(); }
+function ask(msg, ok = 'Confirmar', danger = false){
+  return new Promise(res => {
+    const d = document.createElement('div'); d.className = 'dialog-wrap';
+    d.innerHTML = `<div class="dialog"><p>${msg}</p><div class="row"><button class="btn" data-v="0">Cancelar</button><button class="btn ${danger ? 'danger' : 'pri'}" data-v="1">${esc(ok)}</button></div></div>`;
+    d.onclick = e => { const b = e.target.closest('[data-v]'); if(b || e.target === d){ d.remove(); res(b ? b.dataset.v === '1' : false); } };
+    document.body.append(d);
+  });
+}
+let toastT;
+function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
+function dtFields(prefix, val){
+  val = val || nowLocal();
+  return `<div class="f3"><div><label class="flabel">Data</label><input class="inp" type="date" id="${prefix}D" value="${val.slice(0,10)}"></div><div><label class="flabel">Hora</label><input class="inp" type="time" id="${prefix}T" value="${val.slice(11,16)}"></div><button class="btn" type="button" data-now="${prefix}">Agora</button></div>`;
+}
+function bindNow(w){ $$('[data-now]', w).forEach(b => b.onclick = () => { const n = nowLocal(); $('#' + b.dataset.now + 'D', w).value = n.slice(0,10); $('#' + b.dataset.now + 'T', w).value = n.slice(11,16); }); }
+function readDT(w, prefix){ const d = $('#' + prefix + 'D', w).value, t = $('#' + prefix + 'T', w).value; return d && t ? `${d}T${t}` : null; }
+function pickFile(input, accept){ return new Promise(res => { input.value = ''; if(accept) input.accept = accept; input.onchange = () => res(input.files[0] || null); input.click(); }); }
+function readPhoto(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => { const max = 640, sc = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', .8)); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Imagem inválida')); };
+    img.src = url;
+  });
+}
+function ptHead(p){ return `<div class="pt-head">${avatar(p, 50)}<div class="grow"><div class="nm">${esc(p.name)} <small>(${esc(p.recordNo || '-')})</small></div><div class="sub">${esc(patientSub(p))}</div></div></div>`; }
+
+/* =================== navigation =================== */
+function go(route){ state.stack.push(state.route); state.route = route; $('#view').scrollTop = 0; render(); }
+function nav(name){ state.stack = []; state.route = {name}; $('#view').scrollTop = 0; render(); }
+function goBack(){ if(state.stack.length){ state.route = state.stack.pop(); render(); return true; } if(state.route.name !== 'map'){ nav('map'); return true; } return false; }
+window.onAndroidBack = function(){ if($('.dialog-wrap')){ $('.dialog-wrap').remove(); return true; } if(sheets.length){ closeSheet(); return true; } return goBack(); };
+
+function render(){
+  const r = state.route;
+  $('#backBtn').classList.toggle('hidden', !state.stack.length);
+  $$('.bottomnav button').forEach(b => b.classList.toggle('active', b.dataset.nav === (r.name === 'patient' ? 'patients' : r.name)));
+  $('#topActions').innerHTML = '';
+  const v = $('#view'); v.className = ''; v.onclick = null;
+  if(r.name === 'map') renderMap(v);
+  else if(r.name === 'patients') renderPatients(v);
+  else if(r.name === 'patient') renderPatient(v, r.id);
+  else if(r.name === 'settings') renderSettings(v);
+  $('#fab').classList.toggle('hidden', r.name === 'settings');
+}
+function refresh(){ render(); sheets.forEach(w => w._refresh && w._refresh()); }
+
+/* =================== MAP =================== */
+function renderMap(v){
+  $('#title').textContent = 'Mapa de execução';
+  v.className = 'map-view';
+  ensureSchedules();
+  const d = state.date, dk = dateKey(d), today = dk === dateKey(new Date());
+  const pats = patients();
+  const pids = new Set(pats.map(p => p.id));
+  const day = DB.all('schedules').filter(s => s.scheduledAt.startsWith(dk) && pids.has(s.patientId));
+  const cnt = {done:0, late:0, pend:0};
+  day.forEach(s => { const k = schedStatus(s); if(k === 'done') cnt.done++; else if(k === 'late') cnt.late++; else if(k !== 'off') cnt.pend++; });
+  let h = `<div class="map-top">
+    <div class="datebar">
+      <button class="nav-btn" data-act="prev" aria-label="Dia anterior">${ICON.left}</button>
+      <label class="date-btn">${ICON.cal}<span>${WEEK[d.getDay()]}, ${fmtDate(dk)}</span><input type="date" id="dateInput" value="${dk}"></label>
+      <button class="nav-btn" data-act="next" aria-label="Próximo dia">${ICON.right}</button>
+      ${today ? '' : `<button class="today-btn" data-act="today">Hoje</button>`}
+    </div>
+    <div class="map-sub">
+      <div class="stats">
+        <span class="stat"><i style="background:var(--late)"></i>${cnt.late} atrasada${cnt.late === 1 ? '' : 's'}</span>
+        <span class="stat"><i style="background:var(--fut)"></i>${cnt.pend} pend.</span>
+        <span class="stat"><i style="background:var(--done)"></i>${cnt.done} feita${cnt.done === 1 ? '' : 's'}</span>
+      </div>
+      <div class="seg"><button data-mode="grid" class="${state.mapMode === 'grid' ? 'on' : ''}">Mapa</button><button data-mode="list" class="${state.mapMode === 'list' ? 'on' : ''}">Lista</button></div>
+    </div>
+  </div>`;
+  if(!pats.length){
+    h += `<div class="list-wrap"><div class="empty">${ICON.paw}<h3>Nenhum paciente internado</h3><p>Adicione um paciente e cadastre a prescrição para gerar o mapa de execução.</p><div class="row" style="justify-content:center;flex-wrap:wrap;margin-top:14px"><button class="btn pri" data-act="newpat">${ICON.plus} Novo paciente</button><button class="btn" data-act="demo">${ICON.sparkle} Dados de exemplo</button></div></div></div>`;
+  }else if(state.mapMode === 'grid'){
+    const slots = {};
+    day.forEach(s => { const k = s.patientId + '|' + parseInt(s.scheduledAt.slice(11,13), 10); (slots[k] = slots[k] || []).push(s); });
+    const nh = new Date().getHours();
+    h += `<div class="grid-wrap" id="gridWrap"><div class="grid"><div class="g-corner">Paciente</div>`;
+    for(let i = 0; i < 24; i++) h += `<div class="g-hour ${today && i === nh ? 'nowc' : ''}">${pad(i)}</div>`;
+    for(const p of pats){
+      h += `<button class="g-name" data-pat="${p.id}" style="--pc:${p.color}">${avatar(p, 30)}<span class="g-nm"><b>${esc(p.name)}</b><small>(${esc(p.recordNo || '-')})</small><small>${esc(p.weight != null ? fmtKg(p.weight) : (p.breed || ''))}</small></span></button>`;
+      for(let i = 0; i < 24; i++){
+        const it = slots[p.id + '|' + i] || [];
+        const st = slotStatus(it);
+        h += `<button class="g-cell ${today && i === nh ? 'nowc' : ''}" data-slot="${p.id}|${i}" aria-label="${esc(p.name)} ${pad(i)}h">${st ? `<span class="dot s-${st}">${it.length}</span>` : ''}</button>`;
+      }
+    }
+    h += `</div><div class="legend" style="margin-top:-100px"><span><i class="s-done"></i>Realizado</span><span><i class="s-partial"></i>Parcial</span><span><i class="s-late"></i>Atrasado</span><span><i class="s-now"></i>Agora</span><span><i class="s-future"></i>Programado</span><span><i class="s-off"></i>Não realizado</span></div></div>`;
+  }else{
+    const list = day.filter(s => !state.onlyPending || ['late','now','future'].includes(schedStatus(s))).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+    const nh = new Date().getHours();
+    h += `<div class="list-wrap"><div class="list-opts"><span>${list.length} agendamento${list.length === 1 ? '' : 's'}</span><label class="row" style="gap:6px"><input type="checkbox" id="onlyPend" ${state.onlyPending ? 'checked' : ''} style="width:18px;height:18px"> Só pendentes</label></div>`;
+    if(!list.length) h += `<div class="empty">${ICON.check}<h3>Nada por aqui</h3><p>Nenhum agendamento ${state.onlyPending ? 'pendente ' : ''}para este dia.</p></div>`;
+    let lastH = -1;
+    for(const s of list){
+      const hr = parseInt(s.scheduledAt.slice(11,13), 10);
+      if(hr !== lastH){ h += `<div class="lh ${today && hr === nh ? 'nowh' : ''}">${pad(hr)}:00</div>`; lastH = hr; }
+      const p = DB.get('patients', s.patientId), r = DB.get('prescriptions', s.prescriptionId), k = schedStatus(s);
+      h += `<div class="li st-${k}" data-sched="${s.id}">${avatar(p, 38)}<div class="li-main"><div class="li-pt">${esc(p.name)} · ${fmtTime(s.scheduledAt)}</div><div class="li-proc">${esc(r ? rxLabel(r) : '—')}</div><div class="li-meta">${schedText(s)}</div></div><button class="chk ${s.status === 'realizada' ? 'on' : (k === 'off' ? 'no' : '')}" data-quick="${s.id}" aria-label="Marcar realizado">${k === 'off' ? ICON.x : ICON.check}</button></div>`;
+    }
+    h += `</div>`;
+  }
+  v.innerHTML = h;
+  const di = $('#dateInput', v);
+  di.onchange = () => { if(di.value){ state.date = parseLocal(di.value); state.scrolledFor = null; render(); } };
+  const op = $('#onlyPend', v); if(op) op.onchange = () => { state.onlyPending = op.checked; render(); };
+  v.onclick = e => {
+    const a = e.target.closest('[data-act],[data-mode],[data-slot],[data-pat],[data-quick],[data-sched]'); if(!a) return;
+    if(a.dataset.act === 'prev'){ state.date = addDays(state.date, -1); state.scrolledFor = null; render(); }
+    else if(a.dataset.act === 'next'){ state.date = addDays(state.date, 1); state.scrolledFor = null; render(); }
+    else if(a.dataset.act === 'today'){ state.date = startOfDay(new Date()); state.scrolledFor = null; render(); }
+    else if(a.dataset.act === 'newpat') openPatientForm();
+    else if(a.dataset.act === 'demo') loadDemo();
+    else if(a.dataset.mode){ state.mapMode = a.dataset.mode; state.scrolledFor = null; render(); }
+    else if(a.dataset.slot){ const [pid, hr] = a.dataset.slot.split('|'); openSlot(pid, dk, +hr); }
+    else if(a.dataset.pat) go({name:'patient', id:a.dataset.pat, tab:'hist'});
+    else if(a.dataset.quick){ e.stopPropagation(); quickToggle(a.dataset.quick); }
+    else if(a.dataset.sched) openSchedule(a.dataset.sched);
+  };
+  const gw = $('#gridWrap', v);
+  if(gw){
+    const key = dk + 'grid';
+    if(state.scrolledFor !== key){
+      let target = today ? new Date().getHours() - 2 : (day.length ? Math.min(...day.map(s => parseInt(s.scheduledAt.slice(11,13), 10))) - 1 : 6);
+      gw.scrollLeft = Math.max(0, target) * 46;
+      state.scrolledFor = key;
+    }else if(state._gridScroll) { gw.scrollLeft = state._gridScroll.l; gw.scrollTop = state._gridScroll.t; }
+    gw.onscroll = () => state._gridScroll = {l: gw.scrollLeft, t: gw.scrollTop};
+  }
+}
+function quickToggle(id){
+  const s = DB.get('schedules', id); if(!s) return;
+  if(s.status === 'programada'){ markDone(s); toast('Marcado como realizado às ' + fmtTime(s.doneAt)); refresh(); }
+  else openSchedule(id);
+}
+
+/* slot sheet (Programação) */
+function openSlot(pid, dk, hr){
+  const p = DB.get('patients', pid);
+  const atSlot = `${dk}T${pad(hr)}:00`;
+  const w = openSheet({title:'Programação', html:'<div id="slotBody"></div>', footer:`<button class="btn" data-close>Fechar</button>`});
+  w._refresh = () => {
+    const items = DB.all('schedules').filter(s => s.patientId === pid && s.scheduledAt.startsWith(`${dk}T${pad(hr)}`)).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+    let h = ptHead(p) + `<div class="prog-when">Programação para <b>${fmtDate(dk)}</b> às <b>${pad(hr)}:00</b></div>`;
+    if(!items.length) h += `<p class="muted" style="text-align:center;margin:18px 0">Nenhum agendamento foi encontrado.</p>`;
+    else{
+      h += `<div class="card" style="padding:0 12px">`;
+      for(const s of items){
+        const r = DB.get('prescriptions', s.prescriptionId), k = schedStatus(s);
+        h += `<div class="sched-row"><button class="chk ${s.status === 'realizada' ? 'on' : (k === 'off' ? 'no' : '')}" data-quick="${s.id}">${k === 'off' ? ICON.x : ICON.check}</button><button class="sched-main" data-sched="${s.id}"><div class="sched-label">${esc(r ? rxLabel(r) : '—')}</div><div class="sched-meta"><b>${fmtTime(s.scheduledAt)}</b> · ${schedText(s)}${s.notes ? ' · ' + esc(s.notes) : ''}</div></button></div>`;
+      }
+      h += `</div><p class="hint">Toque no círculo para marcar como realizado agora, ou no procedimento para editar.</p>`;
+    }
+    h += `<div class="btn-grid">
+      <button class="btn" data-a="param">${ICON.plus} Parâmetros Clínicos</button>
+      <button class="btn" data-a="oco">${ICON.info} Ocorrência</button>
+      <button class="btn" data-a="peso">${ICON.gauge} Peso</button>
+      <button class="btn" data-a="avulso">${ICON.syringe} Avulso</button>
+      <button class="btn" data-a="pront" style="grid-column:span 2">${ICON.clip} Abrir prontuário</button>
+    </div>`;
+    $('#slotBody', w).innerHTML = h;
+  };
+  w._refresh();
+  w.querySelector('.sheet').onclick = e => {
+    const b = e.target.closest('[data-quick],[data-sched],[data-a],[data-close]'); if(!b) return;
+    if(b.dataset.close != null) return closeSheet(w);
+    if(b.dataset.quick) return quickToggle(b.dataset.quick);
+    if(b.dataset.sched) return openSchedule(b.dataset.sched);
+    const a = b.dataset.a;
+    const at = dk === dateKey(new Date()) && new Date().getHours() === hr ? nowLocal() : atSlot;
+    if(a === 'param') openRecordForm('parametros', pid, null, atSlot);
+    else if(a === 'oco') openRecordForm('ocorrencia', pid, null, at);
+    else if(a === 'peso') openRecordForm('peso', pid, null, at);
+    else if(a === 'avulso') openRxForm(pid, null, atSlot, true);
+    else if(a === 'pront'){ closeSheet(w); go({name:'patient', id:pid, tab:'hist'}); }
+  };
+}
+
+/* agendamento sheet */
+function openSchedule(id){
+  const s = DB.get('schedules', id); if(!s) return;
+  const p = DB.get('patients', s.patientId), r = DB.get('prescriptions', s.prescriptionId);
+  const done = s.doneAt || '';
+  const w = openSheet({title:'Agendamento', html:`${ptHead(p)}
+    <div class="f"><label>Procedimento <span class="req">*</span></label><input class="inp" readonly value="${esc(r ? rxLabel(r) : '')}"></div>
+    ${r && r.notes ? `<div class="preview" style="margin:-6px 0 14px">${esc(r.notes)}</div>` : ''}
+    <div class="f"><label>Situação</label><select class="inp" id="sSt">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="f"><label>Programado para</label><input class="inp" readonly value="${fmtDate(s.scheduledAt)} ${fmtTime(s.scheduledAt)}:00"></div>
+    <div class="f2"><div class="f"><label>Realizado em <span class="req" id="rq1">*</span></label><input class="inp" type="date" id="sD" value="${done.slice(0,10)}"></div>
+    <div class="f"><label>Hora <span class="req" id="rq2">*</span></label><input class="inp" type="time" id="sT" value="${done.slice(11,16)}"></div></div>
+    <div style="display:flex;justify-content:flex-end;margin:-4px 0 12px"><button class="btn" data-now2>${ICON.clock} Agora</button></div>
+    <div class="f"><label>Observações</label><textarea class="inp" id="sObs" rows="3">${esc(s.notes || '')}</textarea></div>`,
+    footer:`<button class="btn" data-close>Fechar</button><button class="btn ok" data-save>${ICON.check} Salvar</button>`});
+  const st = $('#sSt', w), dI = $('#sD', w), tI = $('#sT', w);
+  const upd = () => { const need = st.value === 'realizada'; $('#rq1', w).style.visibility = $('#rq2', w).style.visibility = need ? 'visible' : 'hidden'; };
+  st.onchange = () => { if(st.value === 'realizada' && !dI.value){ const n = nowLocal(); dI.value = n.slice(0,10); tI.value = n.slice(11,16); } upd(); };
+  upd();
+  $('[data-now2]', w).onclick = () => { const n = nowLocal(); dI.value = n.slice(0,10); tI.value = n.slice(11,16); if(st.value === 'programada'){ st.value = 'realizada'; upd(); } };
+  $('[data-close]', w).onclick = () => closeSheet(w);
+  $('[data-save]', w).onclick = () => {
+    dI.classList.remove('err'); tI.classList.remove('err');
+    if(st.value === 'realizada' && (!dI.value || !tI.value)){ if(!dI.value) dI.classList.add('err'); if(!tI.value) tI.classList.add('err'); return toast('Informe a data e a hora da realização'); }
+    s.status = st.value; s.notes = $('#sObs', w).value.trim();
+    if(s.status === 'realizada'){ s.doneAt = `${dI.value}T${tI.value}`; s.doneBy = userName(); }
+    else if(s.status === 'nao_realizada'){ s.doneAt = dI.value && tI.value ? `${dI.value}T${tI.value}` : nowLocal(); s.doneBy = userName(); }
+    else { s.doneAt = null; s.doneBy = null; }
+    DB.put('schedules', s); syncExecRecord(s);
+    closeSheet(w); toast('Agendamento salvo'); refresh();
+  };
+}
+
+/* =================== PATIENTS =================== */
+function renderPatients(v){
+  $('#title').textContent = 'Pacientes';
+  v.innerHTML = `<div class="pad">
+    <div class="search">${ICON.search}<input id="pSearch" type="search" placeholder="Buscar por nome, nº, tutor..." value="${esc(state.patSearch)}"></div>
+    <div class="chips">${[['int','Internados'],['alta','Alta'],['all','Todos']].map(([k, l]) => `<button class="chip ${state.patFilter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
+    <div id="pList"></div></div>`;
+  const draw = () => {
+    const q = state.patSearch.trim().toLowerCase();
+    const dk = dateKey(new Date());
+    const list = patients(true).filter(p => state.patFilter === 'all' || (state.patFilter === 'alta' ? p.discharged : !p.discharged))
+      .filter(p => !q || [p.name, p.recordNo, p.tutor, p.breed].some(x => (x || '').toLowerCase().includes(q)));
+    const sch = DB.all('schedules');
+    $('#pList', v).innerHTML = list.length ? list.map(p => {
+      const pend = sch.filter(s => s.patientId === p.id && s.scheduledAt.startsWith(dk) && s.status === 'programada');
+      const late = pend.filter(s => schedStatus(s) === 'late').length;
+      return `<button class="card pcard" data-pat="${p.id}" style="--pc:${p.color}">${avatar(p, 54)}<div class="pc-main"><div class="pc-name">${esc(p.name)} <small>(${esc(p.recordNo || '-')})</small></div><div class="pc-sub">${esc(patientSub(p))}${p.tutor ? `<br>Tutor: ${esc(p.tutor)}` : ''}</div><div class="pc-tags">${p.discharged ? '<span class="tag gray">Alta</span>' : `<span class="tag green">Internado</span>${late ? `<span class="tag red">${late} atrasada${late > 1 ? 's' : ''}</span>` : ''}${pend.length - late ? `<span class="tag blue">${pend.length - late} pendente${pend.length - late > 1 ? 's' : ''} hoje</span>` : ''}`}${p.reason ? `<span class="tag">${esc(p.reason.length > 28 ? p.reason.slice(0, 28) + '…' : p.reason)}</span>` : ''}</div></div></button>`;
+    }).join('') : `<div class="empty">${ICON.paw}<h3>${q ? 'Nenhum resultado' : 'Nenhum paciente'}</h3><p>${q ? 'Tente outro termo de busca.' : 'Toque em + para cadastrar o primeiro paciente.'}</p></div>`;
+  };
+  draw();
+  $('#pSearch', v).oninput = e => { state.patSearch = e.target.value; draw(); };
+  v.onclick = e => {
+    const f = e.target.closest('[data-f]'); if(f){ state.patFilter = f.dataset.f; render(); return; }
+    const p = e.target.closest('[data-pat]'); if(p) go({name:'patient', id:p.dataset.pat, tab:'hist'});
+  };
+}
+
+function openPatientForm(id){
+  const ex = id ? DB.get('patients', id) : null;
+  const p = ex ? {...ex} : {id: uid(), recordNo: nextRecordNo(), species:'Canina', sex:'', color: COLORS[DB.all('patients').length % COLORS.length], admittedAt: nowLocal(), photo:null};
+  const [ay, am] = ageParts(p.birth);
+  const w = openSheet({title: ex ? 'Editar paciente' : 'Novo paciente', full:true, html:`
+    <div class="photo-pick"><span id="phPrev">${avatar(p, 84)}</span><div class="grow"><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn sm pri" data-photo>${ICON.cam} ${p.photo ? 'Trocar foto' : 'Adicionar foto'}</button><button class="btn sm ${p.photo ? '' : 'hidden'}" data-rmphoto>Remover</button></div><div class="hint">Câmera ou galeria</div></div></div>
+    <div class="f"><label>Nome <span class="req">*</span></label><input class="inp" id="pName" value="${esc(p.name || '')}" autocomplete="off"></div>
+    <div class="f2"><div class="f"><label>Nº prontuário</label><input class="inp" id="pNo" value="${esc(p.recordNo || '')}" inputmode="numeric"></div>
+      <div class="f"><label>Espécie</label><select class="inp" id="pSp">${['Canina','Felina','Ave','Roedor','Réptil','Outra'].map(x => `<option ${p.species === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
+    <div class="f2"><div class="f"><label>Sexo</label><select class="inp" id="pSex"><option value="">—</option>${['Macho','Fêmea','Macho castrado','Fêmea castrada'].map(x => `<option ${p.sex === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      <div class="f"><label>Raça</label><input class="inp" id="pBreed" value="${esc(p.breed || '')}" placeholder="S.R.D"></div></div>
+    <div class="f"><label>Idade</label><div class="f3" style="grid-template-columns:1fr 1fr 1.4fr"><input class="inp" id="pAy" inputmode="numeric" placeholder="anos" value="${p.birth ? ay : ''}"><input class="inp" id="pAm" inputmode="numeric" placeholder="meses" value="${p.birth ? am : ''}"><input class="inp" type="date" id="pBirth" value="${p.birth ? p.birth.slice(0,10) : ''}"></div><div class="hint">Anos/meses ou data de nascimento</div></div>
+    <div class="f2"><div class="f"><label>Peso (kg)</label><input class="inp" id="pW" inputmode="decimal" value="${p.weight != null ? fmtNum(p.weight, 3) : ''}" placeholder="0,000"></div>
+      <div class="f"><label>Internado em</label><input class="inp" type="date" id="pAdm" value="${(p.admittedAt || '').slice(0,10)}"></div></div>
+    <div class="f2"><div class="f"><label>Tutor</label><input class="inp" id="pTutor" value="${esc(p.tutor || '')}"></div>
+      <div class="f"><label>Telefone</label><input class="inp" id="pPhone" type="tel" value="${esc(p.phone || '')}"></div></div>
+    <div class="f"><label>Motivo da internação</label><textarea class="inp" id="pReason" rows="2" style="min-height:64px">${esc(p.reason || '')}</textarea></div>
+    <div class="f"><label>Alergias / alertas</label><input class="inp" id="pAlert" value="${esc(p.alerts || '')}" placeholder="Ex.: alérgico a dipirona"></div>
+    <div class="f"><label>Cor no mapa</label><div class="colors">${COLORS.map(c => `<button data-c="${c}" style="--c:${c}" class="${p.color === c ? 'on' : ''}"></button>`).join('')}</div></div>`,
+    footer:`<button class="btn" data-close>Cancelar</button><button class="btn ok" data-save>${ICON.check} Salvar</button>`});
+  const setAgeFromYM = () => { const y = parseInt($('#pAy', w).value, 10) || 0, m = parseInt($('#pAm', w).value, 10) || 0; if(!$('#pAy', w).value && !$('#pAm', w).value) return; const n = new Date(); const b = new Date(n.getFullYear() - y, n.getMonth() - m, n.getDate()); $('#pBirth', w).value = dateKey(b); };
+  $('#pAy', w).oninput = $('#pAm', w).oninput = setAgeFromYM;
+  $('#pBirth', w).onchange = e => { const [y, m] = ageParts(e.target.value); $('#pAy', w).value = e.target.value ? y : ''; $('#pAm', w).value = e.target.value ? m : ''; };
+  const redraw = () => { $('#phPrev', w).innerHTML = avatar(p, 84); $('[data-rmphoto]', w).classList.toggle('hidden', !p.photo); };
+  w.querySelector('.sheet').onclick = async e => {
+    const c = e.target.closest('[data-c]'); if(c){ p.color = c.dataset.c; $$('[data-c]', w).forEach(b => b.classList.toggle('on', b === c)); redraw(); return; }
+    if(e.target.closest('[data-photo]')){ const f = await pickFile($('#fileInput'), 'image/*'); if(f){ try{ p.photo = await readPhoto(f); redraw(); }catch(err){ toast(err.message); } } return; }
+    if(e.target.closest('[data-rmphoto]')){ p.photo = null; redraw(); return; }
+    if(e.target.closest('[data-close]')) return closeSheet(w);
+    if(e.target.closest('[data-save]')){
+      const name = $('#pName', w).value.trim(); if(!name){ $('#pName', w).classList.add('err'); $('#pName', w).focus(); return toast('Informe o nome do paciente'); }
+      const wt = parseNum($('#pW', w).value);
+      Object.assign(p, {name, recordNo: $('#pNo', w).value.trim(), species: $('#pSp', w).value, sex: $('#pSex', w).value, breed: $('#pBreed', w).value.trim(),
+        birth: $('#pBirth', w).value || null, weight: wt, admittedAt: $('#pAdm', w).value ? $('#pAdm', w).value + 'T00:00' : null, tutor: $('#pTutor', w).value.trim(), phone: $('#pPhone', w).value.trim(),
+        reason: $('#pReason', w).value.trim(), alerts: $('#pAlert', w).value.trim()});
+      if(!ex) p.createdAt = nowLocal();
+      DB.put('patients', p);
+      if(!ex && wt != null) DB.put('records', {id: uid(), patientId: p.id, type:'peso', at: nowLocal(), createdAt: nowLocal(), author: userName(), title:'Peso', data:{kg: wt}, text:'Peso de admissão'});
+      closeSheet(w);
+      if(ex){ toast('Paciente atualizado'); refresh(); }
+      else { toast('Paciente cadastrado — adicione a prescrição'); go({name:'patient', id:p.id, tab:'rx'}); }
+    }
+  };
+}
+
+/* =================== PATIENT DETAIL =================== */
+function renderPatient(v, id){
+  const p = DB.get('patients', id);
+  if(!p){ nav('patients'); return; }
+  $('#title').textContent = p.name;
+  $('#topActions').innerHTML = `<button class="icon-btn" id="pMenu" aria-label="Mais opções">${ICON.more}</button>`;
+  $('#pMenu').onclick = () => patientMenu(p);
+  const tab = state.route.tab || 'hist';
+  let h = `<div class="pad">
+    <div class="card hero" style="--pc:${p.color}">
+      <button class="hero-photo" data-photo aria-label="Foto">${avatar(p, 86)}<span class="cam">${ICON.cam}</span></button>
+      <div class="grow" style="min-width:0">
+        <h2>${esc(p.name)} <small>(${esc(p.recordNo || '-')})</small></h2>
+        <div class="sub">${esc(patientSub(p))}</div>
+        <div class="meta">${p.tutor ? `<b>Tutor:</b> ${esc(p.tutor)}${p.phone ? ' · ' + esc(p.phone) : ''}<br>` : ''}${p.reason ? `<b>Motivo:</b> ${esc(p.reason)}<br>` : ''}${p.admittedAt ? `<b>Internado em:</b> ${fmtDate(p.admittedAt)}` : ''}${p.discharged ? ` · <span class="tag gray">Alta ${fmtDate(p.dischargedAt)}</span>` : ''}</div>
+        ${p.alerts ? `<div class="tag red" style="margin-top:6px;display:inline-block">⚠ ${esc(p.alerts)}</div>` : ''}
+      </div>
+    </div>
+    <div class="quick">
+      <button data-rec="ocorrencia" style="color:var(--oco)">${ICON.info}<span>Ocorrência</span></button>
+      <button data-rec="peso" style="color:var(--peso)">${ICON.gauge}<span>Peso</span></button>
+      <button data-rec="relatorio" style="color:var(--rel)">${ICON.book}<span>Relatório médico</span></button>
+      <button data-rec="parametros" style="color:var(--par)">${ICON.pulse}<span>Parâmetros</span></button>
+    </div>
+    <div class="tabs"><button data-tab="hist" class="${tab === 'hist' ? 'on' : ''}">${ICON.clip} Histórico</button><button data-tab="rx" class="${tab === 'rx' ? 'on' : ''}">${ICON.edit} Prescrição</button></div>
+    <div id="tabBody">${tab === 'hist' ? histHTML(p) : rxHTML(p)}</div>
+  </div>`;
+  v.innerHTML = h;
+  v.onclick = async e => {
+    const b = e.target.closest('[data-tab],[data-rec],[data-photo],[data-hf],[data-sort],[data-edit],[data-delrec],[data-opensched],[data-newrx],[data-susp],[data-delrx],[data-editrx]'); if(!b) return;
+    if(b.dataset.tab){ state.route.tab = b.dataset.tab; render(); }
+    else if(b.dataset.rec) openRecordForm(b.dataset.rec, p.id);
+    else if(b.dataset.photo != null){ const f = await pickFile($('#fileInput'), 'image/*'); if(f){ try{ p.photo = await readPhoto(f); DB.put('patients', p); toast('Foto atualizada'); render(); }catch(err){ toast(err.message); } } }
+    else if(b.dataset.hf){ state.histFilter = b.dataset.hf; render(); }
+    else if(b.dataset.sort != null){ state.histDesc = !state.histDesc; render(); }
+    else if(b.dataset.edit){ const r = DB.get('records', b.dataset.edit); if(r) openRecordForm(r.type, p.id, r); }
+    else if(b.dataset.opensched) openSchedule(b.dataset.opensched);
+    else if(b.dataset.delrec){ if(await ask('Excluir este registro do histórico?', 'Excluir', true)){ DB.del('records', b.dataset.delrec); toast('Registro excluído'); render(); } }
+    else if(b.dataset.newrx != null) openRxForm(p.id);
+    else if(b.dataset.editrx) openRxForm(p.id, b.dataset.editrx);
+    else if(b.dataset.susp) suspendRx(b.dataset.susp);
+    else if(b.dataset.delrx) deleteRx(b.dataset.delrx);
+  };
+}
+function histHTML(p){
+  const all = DB.all('records').filter(r => r.patientId === p.id);
+  const list = all.filter(r => state.histFilter === 'all' || r.type === state.histFilter).sort((a, b) => state.histDesc ? b.at.localeCompare(a.at) : a.at.localeCompare(b.at));
+  let h = `<div class="hist-tools"><div class="filters"><button class="fchip all ${state.histFilter === 'all' ? 'on' : ''}" data-hf="all">Todos</button>${Object.entries(REC).map(([k, r]) => `<button class="fchip ${state.histFilter === k ? 'on' : ''}" data-hf="${k}" style="--c:${r.c}" aria-label="${r.label}" title="${r.label}">${ICON[r.ic]}</button>`).join('')}</div><button class="fchip" data-sort style="--c:#3b4652" aria-label="Ordenar">${state.histDesc ? ICON.sortd : ICON.sortu}</button></div>`;
+  if(!list.length) return h + `<div class="empty">${ICON.clip}<h3>Sem registros</h3><p>Use os botões acima para adicionar relatório médico, ocorrência, peso ou parâmetros. Execuções aparecem aqui automaticamente.</p></div>`;
+  for(const r of list){
+    const t = REC[r.type] || REC.ocorrencia;
+    let body = '';
+    if(r.type === 'execucao'){
+      body = `${r.data && r.data.label ? `<div class="small muted" style="margin-bottom:4px">${esc(r.data.label)}</div>` : ''}<div>Programado para <b>${fmtDT(r.data && r.data.scheduledAt)}</b></div>${r.data && r.data.doneAt ? `<div>Executado em <b>${fmtDT(r.data.doneAt)}</b></div>` : '<div><b>Não realizado</b></div>'}${r.text ? `<div class="tl-text" style="margin-top:4px">Obs.: ${esc(r.text)}</div>` : ''}`;
+    }else if(r.type === 'peso'){
+      body = `<div style="font-size:20px;font-weight:600;color:var(--peso)">${fmtKg(r.data && r.data.kg)}</div>${r.text ? `<div class="tl-text">${esc(r.text)}</div>` : ''}`;
+    }else if(r.type === 'parametros'){
+      const rows = PARAMS.filter(pa => r.data && r.data[pa.k] && (r.data[pa.k].v || r.data[pa.k].c)).map(pa => { const d = r.data[pa.k]; const unit = pa.t === 'num' && pa.ph && d.v ? ' ' + pa.ph : ''; return `<tr><td>${esc(pa.label)}</td><td><b>${esc(d.v || '')}${unit}</b>${d.c ? `${d.v ? ' — ' : ''}${esc(d.c)}` : ''}</td></tr>`; }).join('');
+      body = rows ? `<table class="ptable">${rows}</table>` : '<span class="muted">Sem valores</span>';
+      if(r.text) body += `<div class="tl-text" style="margin-top:6px">${esc(r.text)}</div>`;
+    }else body = `<div class="tl-text">${esc(r.text)}</div>`;
+    const edit = r.type === 'execucao' ? (r.scheduleId && DB.get('schedules', r.scheduleId) ? `<button data-opensched="${r.scheduleId}" aria-label="Editar">${ICON.edit}</button>` : '') : `<button data-edit="${r.id}" aria-label="Editar">${ICON.edit}</button><button data-delrec="${r.id}" aria-label="Excluir">${ICON.trash}</button>`;
+    h += `<div class="tl-item" style="--c:${t.c}"><div class="tl-when"><small>${fmtDate(r.at).slice(0,5)}</small><b>${fmtTime(r.at)}</b></div><div class="tl-card"><div class="tl-head"><span>${esc(r.title || t.title)}</span>${ICON[t.ic]}</div><div class="tl-body"><div class="tl-by">Registrado por ${esc(r.author || '—')} em ${fmtDTs(r.createdAt || r.at)}</div>${body}</div><div class="tl-actions">${edit}</div></div></div>`;
+  }
+  return h;
+}
+function rxHTML(p){
+  const list = DB.all('prescriptions').filter(r => r.patientId === p.id).sort((a, b) => (a.status === b.status ? b.start.localeCompare(a.start) : a.status === 'ativa' ? -1 : 1));
+  let h = `<button class="btn pri block" data-newrx style="margin-bottom:12px">${ICON.plus} Nova prescrição</button>`;
+  if(!list.length) return h + `<div class="empty">${ICON.rx}<h3>Nenhuma prescrição</h3><p>Cadastre medicamentos e procedimentos: os horários entram automaticamente no mapa de execução.</p></div>`;
+  const dk = dateKey(new Date());
+  const sch = DB.all('schedules');
+  for(const r of list){
+    const today = sch.filter(s => s.prescriptionId === r.id && s.scheduledAt.startsWith(dk)).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+    const next = sch.filter(s => s.prescriptionId === r.id && s.status === 'programada' && parseLocal(s.scheduledAt) > new Date()).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))[0];
+    const active = r.status === 'ativa';
+    h += `<div class="card rx ${active ? '' : 'susp'}"><div class="rx-name">${esc(rxLabel(r))}</div>
+      <div class="rx-meta">Início: ${fmtDT(r.start)}${r.end ? ` · Até: ${fmtDT(r.end)}` : (r.interval ? ' · Uso contínuo' : '')}${active ? (next ? `<br>Próxima: <b>${fmtDT(next.scheduledAt)}</b>` : '') : `<br><b>Suspensa</b>${r.suspendedAt ? ' em ' + fmtDT(r.suspendedAt) : ''}`}${r.notes ? `<br>Obs.: ${esc(r.notes)}` : ''}<br><span class="small">Prescrito por ${esc(r.author || '—')}</span></div>
+      ${today.length ? `<div class="rx-times">${today.map(s => `<span class="s-${schedStatus(s) === 'now' ? 'now' : schedStatus(s)}" style="animation:none">${fmtTime(s.scheduledAt)}</span>`).join('')}</div>` : ''}
+      <div class="rx-actions">${active ? `<button class="btn sm" data-editrx="${r.id}">${ICON.edit} Editar</button><button class="btn sm" data-susp="${r.id}">Suspender</button>` : ''}<button class="btn sm danger" data-delrx="${r.id}">${ICON.trash} Excluir</button></div></div>`;
+  }
+  return h;
+}
+function patientMenu(p){
+  const w = openSheet({title: p.name, html:`<div class="menu-list">
+    <button data-m="edit"><span class="mi" style="--c:var(--pri)">${ICON.edit}</span><span>Editar dados do paciente</span></button>
+    <button data-m="photo"><span class="mi" style="--c:#8e44ad">${ICON.cam}</span><span>Alterar foto</span></button>
+    <button data-m="alta"><span class="mi" style="--c:${p.discharged ? 'var(--done)' : '#7f8c8d'}">${ICON.home}</span><span>${p.discharged ? 'Reinternar paciente' : 'Dar alta'}<small>${p.discharged ? 'Volta a aparecer no mapa' : 'Remove do mapa e suspende as prescrições'}</small></span></button>
+    <button data-m="del"><span class="mi" style="--c:var(--late)">${ICON.trash}</span><span>Excluir paciente<small>Apaga também prescrições e histórico</small></span></button></div>`});
+  w.querySelector('.sheet').onclick = async e => {
+    const b = e.target.closest('[data-m]'); if(!b) return;
+    const m = b.dataset.m; closeSheet(w);
+    if(m === 'edit') openPatientForm(p.id);
+    else if(m === 'photo'){ const f = await pickFile($('#fileInput'), 'image/*'); if(f){ p.photo = await readPhoto(f); DB.put('patients', p); render(); } }
+    else if(m === 'alta'){
+      if(p.discharged){ p.discharged = false; p.dischargedAt = null; DB.put('patients', p); toast('Paciente reinternado'); }
+      else if(await ask(`Dar alta para <b>${esc(p.name)}</b>? As prescrições ativas serão suspensas.`, 'Dar alta')){
+        DB.all('prescriptions').filter(r => r.patientId === p.id && r.status === 'ativa').forEach(r => suspendRx(r.id, true));
+        p.discharged = true; p.dischargedAt = nowLocal(); DB.put('patients', p);
+        DB.put('records', {id: uid(), patientId: p.id, type:'ocorrencia', at: nowLocal(), createdAt: nowLocal(), author: userName(), title:'Alta', text:'Paciente recebeu alta.'});
+        toast('Alta registrada');
+      }
+      render();
+    }else if(m === 'del'){
+      if(await ask(`Excluir <b>${esc(p.name)}</b> e todo o histórico? Esta ação não pode ser desfeita.`, 'Excluir', true)){
+        DB.delMany('schedules', DB.all('schedules').filter(s => s.patientId === p.id).map(s => s.id));
+        DB.delMany('records', DB.all('records').filter(s => s.patientId === p.id).map(s => s.id));
+        DB.delMany('prescriptions', DB.all('prescriptions').filter(s => s.patientId === p.id).map(s => s.id));
+        DB.del('patients', p.id); toast('Paciente excluído'); nav('patients');
+      }
+    }
+  };
+}
+
+/* =================== PRESCRIPTION =================== */
+function openRxForm(pid, rxId, startAt, adhoc){
+  const ex = rxId ? DB.get('prescriptions', rxId) : null;
+  const pats = patients();
+  if(!pid && !pats.length) return toast('Cadastre um paciente primeiro');
+  const r = ex ? {...ex} : {route:'Subcutânea', unit:'ml', interval: adhoc ? 0 : 8, start: startAt || nowLocal().slice(0,14) + '00'};
+  const durDays = ex && ex.end && ex.interval ? Math.round((parseLocal(ex.end) - parseLocal(ex.start)) / 864e5 * 10) / 10 : '';
+  const w = openSheet({title: ex ? 'Editar prescrição' : adhoc ? 'Agendamento avulso' : 'Nova prescrição', full:true, html:`
+    ${pid ? ptHead(DB.get('patients', pid)) : `<div class="f"><label>Paciente <span class="req">*</span></label><select class="inp" id="rPat">${pats.map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.recordNo || '-')})</option>`).join('')}</select></div>`}
+    <div class="f"><label>Medicamento / procedimento <span class="req">*</span></label><input class="inp" id="rName" list="rxNames" value="${esc(r.name || '')}" placeholder="Ex.: Dipirona, Troca de decúbito" autocomplete="off"><datalist id="rxNames">${[...new Set(DB.all('prescriptions').map(x => x.name))].map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+    <div class="f2"><div class="f"><label>Dose</label><input class="inp" id="rDose" inputmode="decimal" value="${r.dose != null ? fmtDose(r.dose) : ''}" placeholder="0,2"></div>
+      <div class="f"><label>Unidade</label><select class="inp" id="rUnit">${UNITS.map(u => `<option ${r.unit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div>
+    <div class="f2"><div class="f"><label>Via</label><select class="inp" id="rRoute"><option value="">—</option>${ROUTES.map(u => `<option ${r.route === u ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+      <div class="f"><label>Frequência</label><select class="inp" id="rInt">${FREQS.map(([v, l]) => `<option value="${v}" ${+r.interval === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+    <div class="f"><label>Primeira dose</label>${dtFields('rS', r.start)}</div>
+    <div class="f" id="durBox"><label>Duração (dias)</label><input class="inp" id="rDur" inputmode="decimal" value="${durDays}" placeholder="Vazio = uso contínuo até suspender"></div>
+    <div class="f"><label>Observações</label><input class="inp" id="rNotes" value="${esc(r.notes || '')}" placeholder="Ex.: dar em jejum, diluir em 2 ml"></div>
+    <div class="preview" id="rPrev"></div>
+    ${ex ? '<p class="hint">Ao salvar, os horários futuros ainda não realizados serão recalculados.</p>' : ''}`,
+    footer:`<button class="btn" data-close>Cancelar</button><button class="btn ok" data-save>${ICON.check} Salvar</button>`});
+  bindNow(w);
+  const prev = () => {
+    const iv = +$('#rInt', w).value, st = readDT(w, 'rS'); $('#durBox', w).classList.toggle('hidden', !iv);
+    if(!st){ $('#rPrev', w).textContent = ''; return; }
+    if(!iv){ $('#rPrev', w).innerHTML = `Dose única em <b>${fmtDT(st)}</b>`; return; }
+    const s = parseLocal(st), ts = [];
+    for(let t = s.getTime(), i = 0; i < 24/iv && i < 24; t += iv*HOUR, i++) ts.push(fmtTime(toLocal(new Date(t))));
+    const dur = parseNum($('#rDur', w).value);
+    $('#rPrev', w).innerHTML = `Horários: <b>${ts.join(', ')}</b>${iv > 24 ? '' : ''}<br>${dur ? `Até ${fmtDT(toLocal(new Date(s.getTime() + dur*864e5)))}` : 'Uso contínuo'}`;
+  };
+  $$('input,select', w).forEach(i => i.addEventListener('input', prev)); $$('[data-now]', w).forEach(b => b.addEventListener('click', prev)); prev();
+  $('[data-close]', w).onclick = () => closeSheet(w);
+  $('[data-save]', w).onclick = () => {
+    const name = $('#rName', w).value.trim(); if(!name){ $('#rName', w).classList.add('err'); return toast('Informe o medicamento/procedimento'); }
+    const start = readDT(w, 'rS'); if(!start) return toast('Informe data e hora da primeira dose');
+    const iv = +$('#rInt', w).value, dur = parseNum($('#rDur', w).value);
+    Object.assign(r, {patientId: pid || $('#rPat', w).value, name, dose: parseNum($('#rDose', w).value), unit: $('#rUnit', w).value, route: $('#rRoute', w).value,
+      interval: iv, single: !iv, adhoc: !!(adhoc || r.adhoc), start, end: iv && dur ? toLocal(new Date(parseLocal(start).getTime() + dur*864e5)) : null, notes: $('#rNotes', w).value.trim()});
+    if(!ex){ r.id = uid(); r.status = 'ativa'; r.createdAt = nowLocal(); r.author = userName(); }
+    else {
+      // remove future pending schedules so they regenerate with new times
+      const nowT = Date.now();
+      DB.delMany('schedules', DB.all('schedules').filter(s => s.prescriptionId === r.id && s.status === 'programada' && (parseLocal(s.scheduledAt).getTime() >= nowT - 30*60e3 || parseLocal(s.scheduledAt) < parseLocal(start))).map(s => s.id));
+    }
+    DB.put('prescriptions', r);
+    ensureSchedules();
+    closeSheet(w); toast(ex ? 'Prescrição atualizada' : adhoc ? 'Agendamento criado' : 'Prescrição adicionada ao mapa'); refresh();
+  };
+}
+async function suspendRx(id, silent){
+  const r = DB.get('prescriptions', id); if(!r) return;
+  if(!silent && !(await ask(`Suspender <b>${esc(rxLabel(r))}</b>? Os horários futuros pendentes serão removidos.`, 'Suspender'))) return;
+  r.status = 'suspensa'; r.suspendedAt = nowLocal(); r.end = r.end && r.end < nowLocal() ? r.end : nowLocal(); DB.put('prescriptions', r);
+  DB.delMany('schedules', DB.all('schedules').filter(s => s.prescriptionId === id && s.status === 'programada' && parseLocal(s.scheduledAt) > new Date()).map(s => s.id));
+  if(!silent){ toast('Prescrição suspensa'); refresh(); }
+}
+async function deleteRx(id){
+  const r = DB.get('prescriptions', id); if(!r) return;
+  if(!(await ask(`Excluir <b>${esc(rxLabel(r))}</b>? Agendamentos pendentes serão apagados (execuções já registradas continuam no histórico).`, 'Excluir', true))) return;
+  DB.delMany('schedules', DB.all('schedules').filter(s => s.prescriptionId === id).map(s => s.id));
+  DB.del('prescriptions', id); toast('Prescrição excluída'); refresh();
+}
+
+/* =================== RECORDS (prontuário) =================== */
+function openRecordForm(type, pid, rec, at){
+  const p = DB.get('patients', pid), t = REC[type];
+  const val = rec ? rec.at : (at || nowLocal());
+  let body = '';
+  if(type === 'relatorio' || type === 'ocorrencia'){
+    body = `<div class="f"><label>${type === 'relatorio' ? 'Relatório' : 'Descrição'} <span class="req">*</span></label><textarea class="inp" id="rcText" rows="${type === 'relatorio' ? 10 : 5}" placeholder="${type === 'relatorio' ? 'Evolução clínica do período...' : 'Descreva a ocorrência...'}">${esc(rec ? rec.text : '')}</textarea></div>
+      ${type === 'relatorio' && !rec ? `<button class="btn sm" data-tpl>${ICON.book} Usar modelo</button>` : ''}
+      ${type === 'ocorrencia' ? `<div class="f"><label>Título</label><input class="inp" id="rcTitle" value="${esc(rec && rec.title !== 'Ocorrência' ? rec.title : '')}" placeholder="Ocorrência"></div>` : ''}`;
+  }else if(type === 'peso'){
+    body = `<div class="f"><label>Peso (kg) <span class="req">*</span></label><input class="inp" id="rcKg" inputmode="decimal" style="font-size:22px;height:56px" value="${rec ? fmtNum(rec.data.kg, 3) : ''}" placeholder="${p.weight != null ? fmtNum(p.weight, 3) : '0,000'}"></div>
+      ${p.weight != null ? `<p class="hint" style="margin-top:-8px">Peso atual: ${fmtKg(p.weight)}</p>` : ''}
+      <div class="f"><label>Observação</label><input class="inp" id="rcText" value="${esc(rec ? rec.text : '')}"></div>`;
+  }else if(type === 'parametros'){
+    const d = rec ? rec.data : {};
+    body = PARAMS.map(pa => {
+      const v = (d[pa.k] && d[pa.k].v) || '', c = (d[pa.k] && d[pa.k].c) || '';
+      const res = pa.t === 'sel' ? `<select class="inp" data-pv="${pa.k}"><option value="">Selecione…</option>${pa.o.map(o => `<option ${v === o ? 'selected' : ''}>${o}</option>`).join('')}</select>`
+        : `<input class="inp" data-pv="${pa.k}" ${pa.t === 'num' ? 'inputmode="decimal"' : ''} value="${esc(v)}" placeholder="${pa.t === 'num' ? (pa.ph || 'Resultado') : 'Resultado'}">`;
+      return `<div class="param"><div class="flabel">${pa.label}</div><div class="two">${res}<input class="inp" data-pc="${pa.k}" value="${esc(c)}" placeholder="${pa.t === 'sel' && pa.ph ? pa.ph : 'Complemento'}"></div></div>`;
+    }).join('') + `<div class="f" style="margin-top:12px"><label>Observações gerais</label><textarea class="inp" id="rcText" rows="3">${esc(rec ? rec.text : '')}</textarea></div>`;
+  }
+  const w = openSheet({title: (rec ? 'Editar ' : '') + t.title, full: type !== 'peso', html:`${ptHead(p)}<div class="f"><label>Registro em</label>${dtFields('rc', val)}</div>${body}`,
+    footer:`<button class="btn" data-close>Fechar</button><button class="btn ok" data-save>${ICON.check} Salvar</button>`});
+  bindNow(w);
+  const tpl = $('[data-tpl]', w);
+  if(tpl) tpl.onclick = () => { const ta = $('#rcText', w); ta.value = `PACIENTE: ${p.name.toUpperCase()}\nMOTIVO CLÍNICO: ${(p.reason || '').toUpperCase()}\n\nEVOLUÇÃO NO PERÍODO:\n\nALIMENTAÇÃO / HIDRATAÇÃO:\n\nTEMPERATURA / CONFORTO TÉRMICO:\n\nMICÇÃO / DEFECAÇÃO:\n\nACESSO VENOSO / FLUIDOTERAPIA:\n\nOBS.:`; ta.focus(); };
+  $('[data-close]', w).onclick = () => closeSheet(w);
+  $('[data-save]', w).onclick = () => {
+    const atv = readDT(w, 'rc'); if(!atv) return toast('Informe data e hora');
+    const r = rec || {id: uid(), patientId: pid, type, createdAt: nowLocal(), author: userName()};
+    r.at = atv;
+    const txt = $('#rcText', w) ? $('#rcText', w).value.trim() : '';
+    if(type === 'relatorio' || type === 'ocorrencia'){
+      if(!txt){ $('#rcText', w).classList.add('err'); return toast('Preencha o texto'); }
+      r.text = txt; r.title = type === 'ocorrencia' ? ($('#rcTitle', w).value.trim() || 'Ocorrência') : 'Relatório médico';
+    }else if(type === 'peso'){
+      const kg = parseNum($('#rcKg', w).value); if(kg == null || kg <= 0){ $('#rcKg', w).classList.add('err'); return toast('Informe um peso válido'); }
+      r.data = {kg}; r.text = txt; r.title = 'Peso';
+      const latest = DB.all('records').filter(x => x.patientId === pid && x.type === 'peso' && x.id !== r.id).every(x => x.at <= atv);
+      if(latest){ p.weight = kg; DB.put('patients', p); }
+    }else if(type === 'parametros'){
+      const data = {}; let any = false;
+      PARAMS.forEach(pa => { const v = $(`[data-pv="${pa.k}"]`, w).value.trim(), c = $(`[data-pc="${pa.k}"]`, w).value.trim(); if(v || c){ data[pa.k] = {v, c}; any = true; } });
+      if(!any && !txt) return toast('Preencha ao menos um parâmetro');
+      r.data = data; r.text = txt; r.title = 'Parâmetros clínicos';
+    }
+    DB.put('records', r);
+    closeSheet(w); toast(t.title + ' salvo'); refresh();
+  };
+}
+
+/* =================== FAB =================== */
+function fabAction(){
+  const r = state.route;
+  if(r.name === 'patients') return openPatientForm();
+  if(r.name === 'patient') return addMenu(r.id);
+  addMenu();
+}
+function addMenu(pid){
+  const items = pid ? [] : [['newpat','Novo paciente','Cadastro com foto','var(--pri)','paw']];
+  items.push(['rx','Nova prescrição','Gera os horários no mapa','var(--done)','rx'],
+    ['relatorio','Relatório médico','Registro no prontuário','var(--rel)','book'],
+    ['parametros','Parâmetros clínicos','FC, FR, temperatura...','var(--par)','pulse'],
+    ['ocorrencia','Ocorrência','Registro no prontuário','var(--oco)','info'],
+    ['peso','Peso','Atualiza o peso do paciente','var(--peso)','gauge']);
+  const w = openSheet({title:'Adicionar', html:`<div class="menu-list">${items.map(([k, l, s, c, ic]) => `<button data-k="${k}"><span class="mi" style="--c:${c}">${ICON[ic]}</span><span>${l}<small>${s}</small></span></button>`).join('')}</div>`});
+  w.querySelector('.sheet').onclick = e => {
+    const b = e.target.closest('[data-k]'); if(!b) return;
+    const k = b.dataset.k; closeSheet(w);
+    if(k === 'newpat') return openPatientForm();
+    const run = id => k === 'rx' ? openRxForm(id) : openRecordForm(k, id);
+    if(pid) return run(pid);
+    choosePatient(run);
+  };
+}
+function choosePatient(cb){
+  const pats = patients();
+  if(!pats.length) return toast('Cadastre um paciente primeiro');
+  if(pats.length === 1) return cb(pats[0].id);
+  const w = openSheet({title:'Escolha o paciente', html:`<div class="menu-list">${pats.map(p => `<button data-id="${p.id}">${avatar(p, 42)}<span>${esc(p.name)} <small>${esc(patientSub(p))}</small></span></button>`).join('')}</div>`});
+  w.querySelector('.sheet').onclick = e => { const b = e.target.closest('[data-id]'); if(b){ closeSheet(w); cb(b.dataset.id); } };
+}
+
+/* =================== SETTINGS =================== */
+function renderSettings(v){
+  $('#title').textContent = 'Ajustes';
+  const n = {p: DB.all('patients').length, r: DB.all('prescriptions').length, s: DB.all('schedules').length, h: DB.all('records').length};
+  v.innerHTML = `<div class="pad">
+    <div class="set-group"><h4>Usuário</h4><div class="card" style="padding:14px"><div class="f" style="margin:0"><label>Seu nome (aparece em "Registrado por")</label><input class="inp" id="uName" value="${esc(userName())}"></div></div></div>
+    <div class="set-group"><h4>Dados</h4><div class="card">
+      <div class="set-item">${ICON.db}<div class="t">Armazenamento: <b>${esc(DB.mode)}</b><small>${n.p} pacientes · ${n.r} prescrições · ${n.s} agendamentos · ${n.h} registros</small></div></div>
+      <button class="set-item" data-s="export">${ICON.down}<div class="t">Exportar backup (.txt)<small>Arquivo JSON com todos os dados e fotos</small></div></button>
+      <button class="set-item" data-s="import">${ICON.up}<div class="t">Importar backup<small>Substitui os dados atuais</small></div></button>
+      <button class="set-item" data-s="demo">${ICON.sparkle}<div class="t">Carregar dados de exemplo<small>Charlie e Marisa, com prescrições de hoje</small></div></button>
+      <button class="set-item" data-s="wipe" style="color:#c0392b">${ICON.trash}<div class="t">Apagar todos os dados</div></button>
+    </div></div>
+    <p class="small muted" style="text-align:center">Mapa de Execução Vet · v1.0<br>Os dados ficam somente neste aparelho.</p>
+  </div>`;
+  const un = $('#uName', v); un.onchange = () => { saveSettings({userName: un.value.trim() || 'Plantonista'}); toast('Nome salvo'); };
+  v.onclick = async e => {
+    const b = e.target.closest('[data-s]'); if(!b) return;
+    const s = b.dataset.s;
+    if(s === 'export') exportBackup();
+    else if(s === 'import'){
+      const f = await pickFile($('#importInput')); if(!f) return;
+      try{ const obj = JSON.parse(await f.text()); if(await ask('Importar este backup? Os dados atuais serão substituídos.', 'Importar', true)){ DB.importObj(obj); toast('Backup importado'); render(); } }
+      catch(err){ toast('Arquivo inválido: ' + err.message); }
+    }
+    else if(s === 'demo') loadDemo();
+    else if(s === 'wipe'){ if(await ask('Apagar <b>todos</b> os pacientes, prescrições e histórico deste aparelho?', 'Apagar tudo', true)){ DB.clearAll(); toast('Dados apagados'); render(); } }
+  };
+}
+function exportBackup(){
+  const txt = JSON.stringify(DB.exportObj());
+  const name = `mapavet-backup-${dateKey(new Date())}-${pad(new Date().getHours())}${pad(new Date().getMinutes())}.txt`;
+  if(window.AndroidDB && AndroidDB.saveFile){ toast(AndroidDB.saveFile(name, txt)); return; }
+  try{ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], {type:'text/plain'})); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }catch(e){}
+  const w = openSheet({title:'Backup', html:`<p class="small muted" style="margin-top:0">Se o download não começar (alguns navegadores bloqueiam), copie o texto abaixo e salve como <b>${esc(name)}</b>.</p><textarea class="inp" readonly rows="8" style="font-size:12px">${esc(txt.length > 200000 ? txt.slice(0, 200000) + '…' : txt)}</textarea>`,
+    footer:`<button class="btn" data-close>Fechar</button><button class="btn pri" data-copy>Copiar</button>`});
+  $('[data-close]', w).onclick = () => closeSheet(w);
+  $('[data-copy]', w).onclick = async () => { try{ await navigator.clipboard.writeText(txt); toast('Backup copiado'); }catch(e){ const ta = $('textarea', w); ta.select(); try{ document.execCommand('copy'); toast('Backup copiado'); }catch(_){ toast('Selecione e copie manualmente'); } } };
+}
+
+/* =================== DEMO =================== */
+async function loadDemo(){
+  if(DB.all('patients').length && !(await ask('Adicionar os pacientes de exemplo aos dados atuais?', 'Adicionar'))) return;
+  const today = startOfDay(new Date()), yest = addDays(today, -1);
+  const at = (d, h, m = 0) => toLocal(new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m));
+  const n = new Date();
+  const ch = {id: uid(), name:'Charlie', recordNo:'4489', species:'Canina', sex:'Macho', breed:'Maltês', birth: dateKey(new Date(n.getFullYear()-6, n.getMonth()-4, Math.min(n.getDate(), 28))), weight: 7.1, color:'#3c9a4b', tutor:'Ana Souza', phone:'(11) 98888-0000', reason:'Pós-operatório — dor abdominal', admittedAt: at(yest, 0), createdAt: nowLocal()};
+  const ma = {id: uid(), name:'Marisa', recordNo:'14175', species:'Canina', sex:'Fêmea', breed:'S.R.D', birth: dateKey(new Date(n.getFullYear()-15, n.getMonth()-10, Math.min(n.getDate(), 28))), weight: 8.6, color:'#f2c94c', tutor:'Carlos Lima', reason:'Apatia, anorexia', alerts:'Idosa — monitorar temperatura', admittedAt: at(yest, 0), createdAt: nowLocal()};
+  DB.putMany('patients', [ch, ma]);
+  const rx = (p, name, dose, unit, route, interval, h, notes) => ({id: uid(), patientId: p.id, name, dose, unit, route, interval, single: !interval, start: at(yest, h), end: null, notes: notes || '', status:'ativa', createdAt: at(yest, 0), author:'Dr(a). Plantonista'});
+  DB.putMany('prescriptions', [
+    rx(ch, 'Dipirona', 0.35, 'ml', 'Subcutânea', 8, 4),
+    rx(ch, 'Metadona', 0.2, 'ml', 'Subcutânea', 12, 8),
+    rx(ch, 'Ondansetrona', 0.7, 'ml', 'Intravenosa', 24, 8, 'Diluir e aplicar lentamente'),
+    rx(ch, 'Omeprazol', 7, 'mg', 'Intravenosa', 24, 6),
+    rx(ch, 'Meloxicam', 0.07, 'ml', 'Subcutânea', 24, 9),
+    rx(ch, 'Cefalexina', 1, 'comprimido', 'Oral', 24, 18),
+    rx(ma, 'Dipirona', 0.4, 'ml', 'Subcutânea', 12, 4),
+    rx(ma, 'Levotiroxina', 1, 'comprimido', 'Oral', 24, 8, 'Dar em jejum'),
+  ]);
+  ensureSchedules();
+  const cutoff = Date.now() - 2*HOUR;
+  const toMark = DB.all('schedules').filter(s => (s.patientId === ch.id || s.patientId === ma.id) && parseLocal(s.scheduledAt).getTime() < cutoff);
+  toMark.forEach(s => { const d = parseLocal(s.scheduledAt); d.setMinutes(Math.floor(Math.random()*25)); s.status = 'realizada'; s.doneAt = toLocal(d); s.doneBy = 'Yasmin Stadler'; DB.put('schedules', s); syncExecRecord(s); });
+  DB.all('records').filter(r => toMark.some(s => s.id === r.scheduleId)).forEach(r => { r.author = 'Yasmin Stadler'; r.createdAt = r.at; DB.put('records', r); });
+  DB.putMany('records', [
+    {id: uid(), patientId: ma.id, type:'relatorio', at: at(today, 7, 46), createdAt: at(today, 7, 46), author:'Plantonista Vital', title:'Relatório médico',
+      text:'PACIENTE: MARISA\nMOTIVO CLÍNICO: APATIA, ANOREXIA\n\nDormiu durante a maior parte do plantão. Aceitou bem a ração seca e bebeu água sozinha. Feita troca de decúbito ao longo da noite. Temperatura de 36,5 °C pela manhã — mantida em tapete térmico com bolsas de água morna. Urinou 2x no período.\n\nAcesso venoso em MTD viável. Fluido: Ringer com lactato, 4 ml/kg/h.\n\nOBS.: alimentar bem, dar conforto e muito carinho.'},
+    {id: uid(), patientId: ma.id, type:'parametros', at: at(today, 6), createdAt: at(today, 6, 5), author:'Plantonista Vital', title:'Parâmetros clínicos',
+      data:{fc:{v:'96',c:''}, fr:{v:'Eupneico',c:'24 mpm'}, temp:{v:'36,5',c:'tapete térmico'}, mucosa:{v:'Normocorada',c:''}, comport:{v:'Apático',c:''}, apetite:{v:'Normorexia',c:'ração seca'}, acesso:{v:'Viável',c:'MTD'}, fluido:{v:'Ringer com lactato',c:'4 ml/kg/h'}, dor:{v:'Ausente',c:''}}, text:''},
+    {id: uid(), patientId: ma.id, type:'peso', at: at(yest, 9), createdAt: at(yest, 9), author:'Yasmin Stadler', title:'Peso', data:{kg: 8.6}, text:'Peso de admissão'},
+    {id: uid(), patientId: ch.id, type:'peso', at: at(yest, 9), createdAt: at(yest, 9), author:'Yasmin Stadler', title:'Peso', data:{kg: 7.1}, text:'Peso de admissão'},
+    {id: uid(), patientId: ch.id, type:'ocorrencia', at: at(today, 2, 30), createdAt: at(today, 2, 32), author:'Plantonista Vital', title:'Vocalização', text:'Paciente vocalizando e inquieto. Reavaliada dor — escore moderado. Comunicado ao responsável.'},
+  ]);
+  state.date = startOfDay(new Date()); state.scrolledFor = null;
+  toast('Dados de exemplo carregados');
+  nav('map');
+}
+
+/* =================== boot =================== */
+(async function boot(){
+  $('#backBtn').innerHTML = ICON.back; $('#fab').innerHTML = ICON.plus;
+  $$('[data-ic]').forEach(e => e.innerHTML = ICON[e.dataset.ic]);
+  $('#backBtn').onclick = goBack; $('#fab').onclick = fabAction;
+  $$('.bottomnav button').forEach(b => b.onclick = () => { if(b.dataset.nav === 'map') state.scrolledFor = null; nav(b.dataset.nav); });
+  await DB.init();
+  if(DB.backend === 'mem'){ const b = $('#banner'); b.textContent = 'Atenção: este navegador não permite salvar dados. Use o app Android ou exporte um backup.'; b.classList.remove('hidden'); }
+  render();
+  setInterval(() => { if(!sheets.length && !$('.dialog-wrap') && state.route.name === 'map') render(); }, 60e3);
+  document.addEventListener('visibilitychange', () => { if(!document.hidden && !sheets.length && state.route.name === 'map') render(); });
+})();
+</script>
+</body>
+</html>
