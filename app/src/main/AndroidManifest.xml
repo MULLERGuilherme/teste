@@ -3,6 +3,8 @@
 
     <!-- Só para verificar se há versão nova no GitHub -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Alerta de fim de ciclo na RCP -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:allowBackup="true"

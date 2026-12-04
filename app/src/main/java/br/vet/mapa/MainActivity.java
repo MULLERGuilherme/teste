@@ -13,6 +13,7 @@ import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -160,6 +161,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void print(final String title, final String html, final boolean landscape) {
             runOnUiThread(() -> doPrint(title, html, landscape));
+        }
+
+        /** Mantém a tela ligada (usado durante a RCP). */
+        @JavascriptInterface
+        public void keepScreenOn(final boolean on) {
+            runOnUiThread(() -> {
+                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
         }
     }
 
