@@ -301,6 +301,42 @@ h3.sec{font-size:15px;margin:18px 0 8px;color:#3b4652}
 .rlog{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid #f0f2f5;font-size:13.5px}
 .rlog span:first-child{font-variant-numeric:tabular-nums;font-weight:600;min-width:50px}
 .rlog.drug span.grow{color:#c62828;font-weight:600}.rlog.cyc span.grow{color:var(--mut)}
+@media (min-width:900px){
+  #app{max-width:none;display:grid;grid-template-columns:236px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"nav top" "nav banner" "nav main"}
+  .topbar{grid-area:top;padding:10px 24px;min-height:60px}
+  #banner{grid-area:banner}
+  main{grid-area:main}
+  main:not(.map-view)>.pad{max-width:1180px;margin:0 auto;padding:22px 28px 110px}
+  .bottomnav{grid-area:nav;flex-direction:column;justify-content:flex-start;gap:4px;border-top:0;border-right:1px solid var(--line);padding:0 12px 16px;background:#fff}
+  .bottomnav::before{content:"Mapa Vet";display:flex;align-items:center;height:60px;padding-left:22px;margin:0 -12px 12px;font-weight:700;font-size:19px;color:#fff;background:var(--pri-d)}
+  .bottomnav button{flex:none;flex-direction:row;gap:12px;padding:11px 12px;font-size:15px;border-radius:12px;color:#3b4652;justify-content:flex-start}
+  .bottomnav button:hover{background:#f3f6f9}
+  .bottomnav button.active{background:var(--pri-l)}
+  .bottomnav button.active .nav-ic{background:none}
+  .nav-ic{width:24px;height:24px}
+  .fab{right:32px;bottom:32px}
+  .map-top{padding:14px 24px 10px}
+  .datebar{max-width:640px}
+  .grid{grid-template-columns:200px repeat(24,minmax(38px,1fr));width:100%;min-width:max-content}
+  .g-name,.g-cell{min-height:74px}
+  .g-cell:hover{background:#f1f6fc}
+  .g-name:hover{background:#f7f9fb}
+  .g-nm b{font-size:15px}.g-nm small{font-size:12px}
+  .legend{width:auto}
+  .list-wrap{padding:8px 28px 110px;max-width:1000px;margin:0 auto;width:100%}
+  #pList{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:0 14px}
+  .sheet-wrap{justify-content:center;padding:24px}
+  .sheet{max-width:620px;border-radius:18px;max-height:88vh;transform:translateY(24px) scale(.98);opacity:0;transition:transform .2s,opacity .2s;padding-bottom:0}
+  .sheet.full{max-width:780px;height:88vh}
+  .sheet-wrap.open .sheet{opacity:1}
+  .sheet-grab{display:none}
+  .sheet-head{padding-top:10px}
+  .sheet-foot{border-radius:0 0 18px 18px}
+  .quick{grid-template-columns:repeat(4,minmax(0,170px))}
+  #toast{top:auto;bottom:32px}
+  .btn:hover,.chip:hover,.fchip:hover,.quick button:hover,.pcard:hover,.set-item:hover{filter:brightness(.97)}
+  .rcp-btns{grid-template-columns:repeat(5,1fr)}
+}
 .banner{background:#fff6e0;color:#7a5a12;font-size:12.5px;padding:8px 12px;text-align:center}
 </style>
 </head>
@@ -414,8 +450,8 @@ const DB = {
     }
     try{
       this.idb = await new Promise((res, rej) => {
-        const rq = indexedDB.open('mapavet', 2);
-        rq.onupgradeneeded = () => COLLS.forEach(c => { if(!rq.result.objectStoreNames.contains(c)) rq.result.createObjectStore(c, {keyPath:'id'}); });
+        const rq = indexedDB.open('mapavet', 3);
+        rq.onupgradeneeded = () => { COLLS.forEach(c => { if(!rq.result.objectStoreNames.contains(c)) rq.result.createObjectStore(c, {keyPath:'id'}); }); if(!rq.result.objectStoreNames.contains('meta')) rq.result.createObjectStore('meta'); };
         rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error);
         setTimeout(() => rej(new Error('timeout')), 4000);
       });
@@ -444,6 +480,7 @@ const DB = {
   del(c, id){ this.delMany(c, [id]); },
   delMany(c, ids){ if(!ids.length) return; ids.forEach(id => this.data[c].delete(id)); this._write(c, [], ids); },
   _write(c, puts, dels){
+    if(typeof FS !== 'undefined') FS.schedule();
     try{
       if(this.backend === 'native'){
         if(puts.length) AndroidDB.putMany(c, JSON.stringify(puts));
@@ -682,7 +719,7 @@ function renderMap(v){
     </div>
   </div>`;
   if(!pats.length){
-    h += `<div class="list-wrap"><div class="empty">${ICON.paw}<h3>Nenhum paciente internado</h3><p>Adicione um paciente e cadastre a prescrição para gerar o mapa de execução.</p><div class="row" style="justify-content:center;flex-wrap:wrap;margin-top:14px"><button class="btn pri" data-act="newpat">${ICON.plus} Novo paciente</button><button class="btn" data-act="demo">${ICON.sparkle} Dados de exemplo</button></div></div></div>`;
+    h += `<div class="list-wrap"><div class="empty">${ICON.paw}<h3>Nenhum paciente internado</h3><p>Adicione um paciente e cadastre a prescrição para gerar o mapa de execução.</p><div class="row" style="justify-content:center;flex-wrap:wrap;margin-top:14px"><button class="btn pri" data-act="newpat">${ICON.plus} Novo paciente</button>${FS.ok ? `<button class="btn" data-act="fsopen">${ICON.up} Abrir arquivo de dados</button>` : ''}<button class="btn" data-act="demo">${ICON.sparkle} Dados de exemplo</button></div></div></div>`;
   }else if(state.mapMode === 'grid'){
     const slots = {};
     day.forEach(s => { const k = s.patientId + '|' + parseInt(s.scheduledAt.slice(11,13), 10); (slots[k] = slots[k] || []).push(s); });
@@ -723,6 +760,7 @@ function renderMap(v){
     else if(a.dataset.act === 'today'){ state.date = startOfDay(new Date()); state.scrolledFor = null; render(); }
     else if(a.dataset.act === 'newpat') openPatientForm();
     else if(a.dataset.act === 'demo') loadDemo();
+    else if(a.dataset.act === 'fsopen') FS.open();
     else if(a.dataset.mode){ state.mapMode = a.dataset.mode; state.scrolledFor = null; render(); }
     else if(a.dataset.slot){ const [pid, hr] = a.dataset.slot.split('|'); openSlot(pid, dk, +hr); }
     else if(a.dataset.pat) go({name:'patient', id:a.dataset.pat, tab:'hist'});
@@ -1602,17 +1640,27 @@ function renderSettings(v){
   const n = {p: DB.all('patients').length, r: DB.all('prescriptions').length, s: DB.all('schedules').length, h: DB.all('records').length};
   v.innerHTML = `<div class="pad">
     <div class="set-group"><h4>Usuário</h4><div class="card" style="padding:14px"><div class="f" style="margin:0"><label>Seu nome (aparece em "Registrado por")</label><input class="inp" id="uName" value="${esc(userName())}"></div></div></div>
+    ${FS.ok ? `<div class="set-group"><h4>Arquivo de dados no computador</h4><div class="card">
+      ${FS.handle ? `<div class="set-item">${ICON.db}<div class="t">Conectado a <b>${esc(FS.handle.name)}</b><small id="fsLabel"></small><small>Cada alteração é gravada automaticamente nesse arquivo. Ele também serve como backup e abre no app do celular (Importar backup).</small></div></div>
+        ${FS.state === 'need' ? `<button class="set-item" data-s="fsre">${ICON.up}<div class="t">Reconectar ao arquivo</div></button>` : `<button class="set-item" data-s="fssave">${ICON.down}<div class="t">Salvar agora</div></button>`}
+        <button class="set-item" data-s="fsopen">${ICON.up}<div class="t">Abrir outro arquivo<small>Também aceita o backup .txt exportado pelo celular</small></div></button>
+        <button class="set-item" data-s="fsoff">${ICON.x}<div class="t">Desconectar arquivo</div></button>`
+      : `<button class="set-item" data-s="fsnew">${ICON.down}<div class="t">Criar arquivo de dados<small>Escolha uma pasta (ex.: Documentos ou Google Drive) e tudo é gravado lá automaticamente</small></div></button>
+        <button class="set-item" data-s="fsopen">${ICON.up}<div class="t">Abrir arquivo de dados<small>Um arquivo já criado aqui ou o backup .txt exportado pelo celular</small></div></button>`}
+    </div></div>` : ''}
     <div class="set-group"><h4>Dados</h4><div class="card">
       <div class="set-item">${ICON.db}<div class="t">Armazenamento: <b>${esc(DB.mode)}</b><small>${n.p} pacientes · ${n.r} prescrições · ${n.s} agendamentos · ${n.h} registros</small></div></div>
       <button class="set-item" data-s="export">${ICON.down}<div class="t">Exportar backup (.txt)<small>Arquivo JSON com todos os dados e fotos</small></div></button>
       <button class="set-item" data-s="import">${ICON.up}<div class="t">Importar backup<small>Substitui os dados atuais</small></div></button>
       <button class="set-item" data-s="pdf">${ICON.pdf}<div class="t">Relatórios em PDF<small>Resumo do dia, mapa em grade, prontuário do paciente</small></div></button>
+      <button class="set-item" data-s="pcdl">${ICON.grid}<div class="t">Versão para computador<small>Baixar MapaVet.html: abre no Chrome/Edge sem instalar nada</small></div></button>
       <button class="set-item" data-s="update">${ICON.sparkle}<div class="t">${appVersion() ? 'Verificar atualização' : 'Baixar o app Android'}<small>${appVersion() ? 'Versão instalada: 1.' + appVersion() : 'APK mais recente no GitHub'}</small></div></button>
       <button class="set-item" data-s="demo">${ICON.sparkle}<div class="t">Carregar dados de exemplo<small>Charlie e Marisa, com prescrições de hoje</small></div></button>
       <button class="set-item" data-s="wipe" style="color:#c0392b">${ICON.trash}<div class="t">Apagar todos os dados</div></button>
     </div></div>
     <p class="small muted" style="text-align:center">Mapa de Execução Vet${appVersion() ? ' · v1.' + appVersion() : ''}<br>Os dados ficam somente neste aparelho.</p>
   </div>`;
+  FS.label();
   const un = $('#uName', v); un.onchange = () => { saveSettings({userName: un.value.trim() || 'Plantonista'}); toast('Nome salvo'); };
   v.onclick = async e => {
     const b = e.target.closest('[data-s]'); if(!b) return;
@@ -1624,6 +1672,12 @@ function renderSettings(v){
       catch(err){ toast('Arquivo inválido: ' + err.message); }
     }
     else if(s === 'update') checkUpdate(true);
+    else if(s === 'fsnew') FS.create();
+    else if(s === 'fsopen') FS.open();
+    else if(s === 'fsoff') FS.detach();
+    else if(s === 'fssave'){ await FS.save(); toast('Arquivo salvo'); }
+    else if(s === 'fsre') FS.reconnect();
+    else if(s === 'pcdl') openExternal(`https://github.com/${REPO}/releases/download/apk/MapaVet.html`);
     else if(s === 'pdf') openReportMenu();
     else if(s === 'demo') loadDemo();
     else if(s === 'wipe'){ if(await ask('Apagar <b>todos</b> os pacientes, prescrições e histórico deste aparelho?', 'Apagar tudo', true)){ DB.clearAll(); toast('Dados apagados'); render(); } }
@@ -1711,6 +1765,72 @@ function showUpdate(latest){
     if(await ask(`Baixar a versão 1.${latest}?<br><br>Depois do download, abra o arquivo <b>MapaVet.apk</b> e toque em <b>Atualizar</b>. Seus dados são mantidos.`, 'Baixar')) openExternal(APK_URL);
   };
 }
+
+/* =================== ARQUIVO DE DADOS NO COMPUTADOR (Chrome/Edge) =================== */
+function metaGet(k){ return new Promise((res, rej) => { const r = DB.idb.transaction('meta').objectStore('meta').get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function metaSet(k, v){ return new Promise((res, rej) => { const tx = DB.idb.transaction('meta', 'readwrite'); tx.objectStore('meta').put(v, k); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
+function showBanner(html, onclick){ const b = $('#banner'); b.innerHTML = html; b.classList.remove('hidden'); b.style.cursor = onclick ? 'pointer' : ''; b.onclick = onclick || null; }
+function hideBanner(){ const b = $('#banner'); b.classList.add('hidden'); b.onclick = null; }
+const FS_TYPES = [{description:'Dados do Mapa Vet', accept:{'text/plain':['.txt','.json']}}];
+const FS = {
+  ok: typeof window.showSaveFilePicker === 'function' && !window.AndroidDB,
+  handle: null, state: 'off', last: null, busy: false, again: false, _t: null,
+  async init(){
+    if(!this.ok || DB.backend !== 'idb') { this.ok = false; return; }
+    try{
+      this.handle = await metaGet('dataFile') || null;
+      if(this.handle){ const p = await this.handle.queryPermission({mode:'readwrite'}); this.state = p === 'granted' ? 'on' : 'need'; }
+    }catch(e){ this.handle = null; this.state = 'off'; }
+    this.banner();
+  },
+  banner(){
+    if(this.state === 'need' && this.handle) showBanner(`Clique aqui para reconectar ao arquivo de dados <b>${esc(this.handle.name)}</b> (o navegador pede autorização a cada abertura).`, () => this.reconnect());
+    else if(this.state === 'on') hideBanner();
+  },
+  async reconnect(){
+    try{ const p = await this.handle.requestPermission({mode:'readwrite'}); if(p === 'granted'){ this.state = 'on'; hideBanner(); await this.save(); toast('Arquivo de dados reconectado'); refresh(); } }
+    catch(e){ toast('Não foi possível acessar o arquivo'); }
+  },
+  schedule(){ if(this.state !== 'on') return; clearTimeout(this._t); this._t = setTimeout(() => this.save(), 1200); this.label('Salvando…'); },
+  async save(){
+    if(this.state !== 'on' || !this.handle) return;
+    if(this.busy){ this.again = true; return; }
+    this.busy = true;
+    try{ const w = await this.handle.createWritable(); await w.write(JSON.stringify(DB.exportObj())); await w.close(); this.last = nowLocal(); this.label(); }
+    catch(e){ console.error(e); this.state = 'need'; this.banner(); this.label(); }
+    this.busy = false;
+    if(this.again){ this.again = false; this.save(); }
+  },
+  label(txt){ const el = $('#fsLabel'); if(el) el.textContent = txt || (this.state === 'on' ? (this.last ? `Salvo às ${fmtTime(this.last)}` : 'Conectado') : 'Precisa reconectar'); },
+  async attach(h){
+    const p = await h.requestPermission({mode:'readwrite'});
+    if(p !== 'granted') throw new Error('permissão negada');
+    this.handle = h; this.state = 'on'; await metaSet('dataFile', h); hideBanner();
+  },
+  async create(){
+    try{ const h = await window.showSaveFilePicker({suggestedName:'MapaVet-dados.txt', types: FS_TYPES}); await this.attach(h); await this.save(); toast('Arquivo de dados criado: ' + h.name); }
+    catch(e){ if(e.name !== 'AbortError') toast('Erro: ' + e.message); }
+    refresh();
+  },
+  async open(){
+    try{
+      const [h] = await window.showOpenFilePicker({types: FS_TYPES});
+      const obj = JSON.parse(await (await h.getFile()).text());
+      if(!obj || !obj.data) throw new Error('arquivo inválido');
+      if(DB.all('patients').length && !(await ask(`Carregar os dados de <b>${esc(h.name)}</b>? Os dados atuais deste navegador serão substituídos.`, 'Carregar', true))) return;
+      DB.importObj(obj); await this.attach(h); await this.save();
+      state.scrolledFor = null; toast('Dados carregados de ' + h.name); nav('map');
+    }catch(e){ if(e.name !== 'AbortError') toast('Erro: ' + e.message); }
+  },
+  async detach(){ if(!(await ask('Desconectar o arquivo de dados? Os dados continuam neste navegador e o arquivo não será apagado.', 'Desconectar'))) return; this.handle = null; this.state = 'off'; await metaSet('dataFile', null); hideBanner(); refresh(); }
+};
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape'){ if(window.onAndroidBack()) e.preventDefault(); return; }
+  const tag = (e.target.tagName || '').toLowerCase();
+  if(sheets.length || $('.dialog-wrap') || ['input','textarea','select'].includes(tag) || state.route.name !== 'map') return;
+  if(e.key === 'ArrowLeft'){ state.date = addDays(state.date, -1); state.scrolledFor = null; render(); }
+  else if(e.key === 'ArrowRight'){ state.date = addDays(state.date, 1); state.scrolledFor = null; render(); }
+});
 /* =================== boot =================== */
 (async function boot(){
   $('#backBtn').innerHTML = ICON.back; $('#fab').innerHTML = ICON.plus;
@@ -1719,6 +1839,7 @@ function showUpdate(latest){
   $$('.bottomnav button').forEach(b => b.onclick = () => { if(b.dataset.nav === 'map') state.scrolledFor = null; nav(b.dataset.nav); });
   await DB.init();
   if(DB.backend === 'mem'){ const b = $('#banner'); b.textContent = 'Atenção: este navegador não permite salvar dados. Use o app Android ou exporte um backup.'; b.classList.remove('hidden'); }
+  await FS.init();
   render();
   if(appVersion()) setTimeout(() => checkUpdate(false), 1500);
   setInterval(() => { if(!sheets.length && !$('.dialog-wrap') && state.route.name === 'map') render(); }, 60e3);
