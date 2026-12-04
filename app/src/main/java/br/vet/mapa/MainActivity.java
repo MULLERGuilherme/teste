@@ -2,14 +2,18 @@ package br.vet.mapa;
 
 import android.app.Activity;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.view.View;
 import android.view.Window;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -27,6 +31,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private Uri cameraUri;
+    private WebView printView; // mantém a WebView de impressão viva até o fim do job
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -51,6 +56,7 @@ public class MainActivity extends Activity {
         s.setTextZoom(100);
 
         webView.addJavascriptInterface(new DbBridge(this), "AndroidDB");
+        webView.addJavascriptInterface(new PrintBridge(), "AndroidPrint");
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
@@ -147,5 +153,36 @@ public class MainActivity extends Activity {
         webView.evaluateJavascript("(window.onAndroidBack && window.onAndroidBack()) ? 'y' : 'n'", value -> {
             if (value == null || !value.contains("y")) finish();
         });
+    }
+
+    /** Gera PDF (ou imprime) um HTML pelo serviço de impressão do Android. */
+    public class PrintBridge {
+        @JavascriptInterface
+        public void print(final String title, final String html, final boolean landscape) {
+            runOnUiThread(() -> doPrint(title, html, landscape));
+        }
+    }
+
+    private void doPrint(String title, String html, boolean landscape) {
+        final String job = (title == null || title.trim().isEmpty()) ? "MapaVet" : title;
+        final WebView pv = new WebView(this);
+        pv.getSettings().setJavaScriptEnabled(false);
+        pv.setWebViewClient(new WebViewClient() {
+            private boolean started = false;
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (started) return;
+                started = true;
+                PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                if (pm == null) return;
+                PrintAttributes attrs = new PrintAttributes.Builder()
+                        .setMediaSize(landscape ? PrintAttributes.MediaSize.ISO_A4.asLandscape() : PrintAttributes.MediaSize.ISO_A4)
+                        .build();
+                pm.print(job, view.createPrintDocumentAdapter(job), attrs);
+            }
+        });
+        printView = pv;
+        pv.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
     }
 }

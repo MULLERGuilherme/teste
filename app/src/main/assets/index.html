@@ -358,6 +358,7 @@ const ICON = {
   sortu: I('<path d="M3 6h5M3 12h9M3 18h13M17 14V4M14 7l3-3 3 3"/>'),
   db: I('<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>'),
   sparkle: I('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>'),
+  pdf: I('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'),
   home: I('<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>'),
 };
 
@@ -615,6 +616,8 @@ function refresh(){ render(); sheets.forEach(w => w._refresh && w._refresh()); }
 function renderMap(v){
   $('#title').textContent = 'Mapa de execução';
   v.className = 'map-view';
+  $('#topActions').innerHTML = `<button class="icon-btn" id="pdfBtn" aria-label="Gerar PDF">${ICON.pdf}</button>`;
+  $('#pdfBtn').onclick = () => openReportMenu({date: dateKey(state.date)});
   ensureSchedules();
   const d = state.date, dk = dateKey(d), today = dk === dateKey(new Date());
   const pats = patients();
@@ -938,11 +941,13 @@ function patientMenu(p){
     <button data-m="edit"><span class="mi" style="--c:var(--pri)">${ICON.edit}</span><span>Editar dados do paciente</span></button>
     <button data-m="photo"><span class="mi" style="--c:#8e44ad">${ICON.cam}</span><span>Alterar foto</span></button>
     <button data-m="alta"><span class="mi" style="--c:${p.discharged ? 'var(--done)' : '#7f8c8d'}">${ICON.home}</span><span>${p.discharged ? 'Reinternar paciente' : 'Dar alta'}<small>${p.discharged ? 'Volta a aparecer no mapa' : 'Remove do mapa e suspende as prescrições'}</small></span></button>
+    <button data-m="pdf"><span class="mi" style="--c:var(--rel)">${ICON.pdf}</span><span>Gerar PDF do paciente<small>Prontuário do dia, de um período ou da internação</small></span></button>
     <button data-m="del"><span class="mi" style="--c:var(--late)">${ICON.trash}</span><span>Excluir paciente<small>Apaga também prescrições e histórico</small></span></button></div>`});
   w.querySelector('.sheet').onclick = async e => {
     const b = e.target.closest('[data-m]'); if(!b) return;
     const m = b.dataset.m; closeSheet(w);
     if(m === 'edit') openPatientForm(p.id);
+    else if(m === 'pdf') openReportMenu({type:'patient', pid:p.id, date: dateKey(new Date())});
     else if(m === 'photo'){ const f = await pickFile($('#fileInput'), 'image/*'); if(f){ p.photo = await readPhoto(f); DB.put('patients', p); render(); } }
     else if(m === 'alta'){
       if(p.discharged){ p.discharged = false; p.dischargedAt = null; DB.put('patients', p); toast('Paciente reinternado'); }
@@ -1079,6 +1084,216 @@ function openRecordForm(type, pid, rec, at){
   };
 }
 
+/* =================== RELATÓRIOS / PDF =================== */
+const RPT_CSS = `@page{size:A4;margin:12mm}
+*{box-sizing:border-box}
+body{font-family:Roboto,"Segoe UI",Arial,sans-serif;font-size:10pt;color:#151a20;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.hdr{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:2.5px solid #1f6fb8;padding-bottom:6px;margin-bottom:10px}
+.hdr h1{font-size:16pt;margin:0;color:#1f6fb8}
+.hdr .sub{font-size:10.5pt;margin-top:2px}
+.hdr .meta{font-size:8.5pt;color:#555;text-align:right;line-height:1.4}
+.pts{break-inside:avoid}
+h2{font-size:12.5pt;margin:16px 0 6px;padding:5px 8px;background:#eef3f9;border-left:5px solid var(--c,#1f6fb8);break-after:avoid}
+h2 small{font-weight:400;color:#555;font-size:9.5pt}
+h3{font-size:10.5pt;margin:10px 0 4px;color:#1f6fb8;break-after:avoid}
+.page{break-before:page}
+table{width:100%;border-collapse:collapse;margin-bottom:6px}
+th,td{border:1px solid #b9c0c8;padding:3px 5px;text-align:left;vertical-align:top;font-size:8.8pt}
+th{background:#eef1f4;font-weight:600}
+tr{break-inside:avoid}
+td.n{white-space:nowrap}
+.ok{color:#2e7d32;font-weight:600}.late{color:#c62828;font-weight:600}.off{color:#777}.pend{color:#1565c0}
+.muted{color:#666}
+.pinfo{display:flex;gap:10px;align-items:center;margin:2px 0 6px;font-size:9.2pt;line-height:1.45}
+.pinfo img{width:58px;height:58px;border-radius:50%;object-fit:cover;flex:none}
+.alert{color:#c62828;font-weight:600}
+.txt{white-space:pre-wrap;border:1px solid #d5dbe1;border-radius:4px;padding:6px 8px;margin:3px 0 8px;break-inside:avoid;font-size:9.3pt;line-height:1.45}
+.txt b.t{display:block;font-size:8.5pt;color:#555;margin-bottom:3px;font-weight:600}
+.sum{display:flex;flex-wrap:wrap;gap:6px 16px;margin:4px 0 8px;font-size:9.3pt}
+.sum span b{font-size:11pt}
+.sign{margin-top:34px;display:flex;gap:40px;break-inside:avoid}
+.sign div{flex:1;border-top:1px solid #333;text-align:center;padding-top:3px;font-size:8.8pt}
+.foot{margin-top:14px;font-size:7.8pt;color:#777;text-align:right}
+.grid{table-layout:fixed}.grid th:first-child{width:64px}
+.grid th,.grid td{font-size:7pt;padding:2px 2px;text-align:center}
+.grid td.pn{text-align:left;font-size:7.6pt;width:62px}
+.grid td.c{height:64px;vertical-align:top}
+.grid .it{display:block;line-height:1.15;margin-bottom:3px;text-align:left;font-size:6.4pt;overflow-wrap:anywhere}
+.empty{color:#888;font-style:italic;margin:2px 0 8px}`;
+function rptDoc(title, sub, body, landscape){
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${RPT_CSS}${landscape ? '@page{size:A4 landscape;margin:8mm}' : ''}</style></head><body>
+  <div class="hdr"><div><h1>${esc(title)}</h1><div class="sub">${sub}</div></div><div class="meta">Gerado em ${fmtDT(nowLocal())}<br>por ${esc(userName())}</div></div>
+  ${body}
+  <div class="foot">Mapa de Execução Vet${appVersion() ? ' · v1.' + appVersion() : ''}</div></body></html>`;
+}
+function rptStatus(s){
+  const k = schedStatus(s);
+  if(s.status === 'realizada') return '<span class="ok">✓ Realizada</span>';
+  if(s.status === 'nao_realizada') return '<span class="late">✗ Não realizada</span>';
+  if(s.status === 'cancelada') return '<span class="off">Cancelada</span>';
+  if(k === 'late') return '<span class="late">Atrasada / sem registro</span>';
+  return '<span class="pend">Pendente</span>';
+}
+const inRange = (at, from, to) => at && at >= from && at < to;
+function rptPatientInfo(p, withPhoto){
+  return `<div class="pinfo">${withPhoto && p.photo ? `<img src="${p.photo}" alt="">` : ''}<div><b>${esc(p.name)}</b> (${esc(p.recordNo || '-')}) · ${esc(patientSub(p))}<br>
+    ${p.tutor ? `Tutor: ${esc(p.tutor)}${p.phone ? ' · ' + esc(p.phone) : ''}<br>` : ''}${p.reason ? `Motivo: ${esc(p.reason)}<br>` : ''}${p.admittedAt ? `Internado em ${fmtDate(p.admittedAt)}` : ''}${p.discharged ? ` · Alta em ${fmtDT(p.dischargedAt)}` : ''}
+    ${p.alerts ? `<br><span class="alert">⚠ ${esc(p.alerts)}</span>` : ''}</div></div>`;
+}
+function rptPatientBody(p, from, to, o){
+  let h = '';
+  const sch = DB.all('schedules').filter(s => s.patientId === p.id && inRange(s.scheduledAt, from, to)).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+  const recs = DB.all('records').filter(r => r.patientId === p.id && inRange(r.at, from, to)).sort((a, b) => a.at.localeCompare(b.at));
+  const done = sch.filter(s => s.status === 'realizada').length, notDone = sch.filter(s => s.status === 'nao_realizada').length, late = sch.filter(s => schedStatus(s) === 'late').length;
+  const pend = sch.filter(s => ['now','future'].includes(schedStatus(s))).length;
+  h += `<div class="sum"><span><b>${sch.length}</b> agendamentos</span><span class="ok"><b>${done}</b> realizados</span>${notDone ? `<span class="late"><b>${notDone}</b> não realizados</span>` : ''}${late ? `<span class="late"><b>${late}</b> atrasados</span>` : ''}${pend ? `<span class="pend"><b>${pend}</b> pendentes</span>` : ''}</div>`;
+  if(o.rx){
+    const rxs = DB.all('prescriptions').filter(r => r.patientId === p.id && r.start < to && (!r.end || r.end > from)).sort((a, b) => a.start.localeCompare(b.start));
+    h += `<h3>Prescrição</h3>`;
+    h += rxs.length ? `<table><tr><th>Medicamento / procedimento</th><th>Início</th><th>Término</th><th>Situação</th><th>Obs.</th></tr>${rxs.map(r => `<tr><td>${esc(rxLabel(r))}</td><td class="n">${fmtDT(r.start)}</td><td class="n">${r.end ? fmtDT(r.end) : (r.interval ? 'Contínuo' : '—')}</td><td>${r.status === 'ativa' ? 'Ativa' : 'Suspensa'}</td><td>${esc(r.notes || '')}</td></tr>`).join('')}</table>` : '<div class="empty">Sem prescrições no período.</div>';
+  }
+  if(o.exec){
+    h += `<h3>Execuções</h3>`;
+    h += sch.length ? `<table><tr><th>Programado</th><th>Procedimento</th><th>Situação</th><th>Realizado</th><th>Por</th><th>Obs.</th></tr>${sch.map(s => { const r = DB.get('prescriptions', s.prescriptionId); return `<tr><td class="n">${from.slice(0,10) === to.slice(0,10) || to.slice(0,10) === toLocal(addDays(parseLocal(from), 1)).slice(0,10) ? fmtTime(s.scheduledAt) : fmtDate(s.scheduledAt).slice(0,5) + ' ' + fmtTime(s.scheduledAt)}</td><td>${esc(r ? rxLabel(r) : '—')}</td><td>${rptStatus(s)}</td><td class="n">${s.doneAt && s.status === 'realizada' ? (s.doneAt.slice(0,10) === s.scheduledAt.slice(0,10) ? fmtTime(s.doneAt) : fmtDate(s.doneAt).slice(0,5) + ' ' + fmtTime(s.doneAt)) : ''}</td><td>${esc(s.doneBy || '')}</td><td>${esc(s.notes || '')}</td></tr>`; }).join('')}</table>` : '<div class="empty">Nenhum agendamento no período.</div>';
+  }
+  if(o.params){
+    const pr = recs.filter(r => r.type === 'parametros');
+    if(pr.length){
+      h += `<h3>Parâmetros clínicos</h3>`;
+      for(let i = 0; i < pr.length; i += 7){
+        const chunk = pr.slice(i, i + 7);
+        const rows = PARAMS.filter(pa => chunk.some(r => r.data && r.data[pa.k]));
+        h += `<table><tr><th>Parâmetro</th>${chunk.map(r => `<th class="n">${fmtDate(r.at).slice(0,5)} ${fmtTime(r.at)}</th>`).join('')}</tr>${rows.map(pa => `<tr><td>${esc(pa.label)}</td>${chunk.map(r => { const d = r.data && r.data[pa.k]; return `<td>${d ? esc(d.v || '') + (pa.t === 'num' && pa.ph && d.v ? ' ' + pa.ph : '') + (d.c ? `<br><span class="muted">${esc(d.c)}</span>` : '') : ''}</td>`; }).join('')}</tr>`).join('')}
+          ${chunk.some(r => r.text) ? `<tr><td>Observações</td>${chunk.map(r => `<td>${esc(r.text || '')}</td>`).join('')}</tr>` : ''}</table>`;
+      }
+    }
+  }
+  if(o.weight){
+    const pw = recs.filter(r => r.type === 'peso');
+    if(pw.length) h += `<h3>Peso</h3><table><tr><th>Data</th><th>Peso</th><th>Obs.</th><th>Registrado por</th></tr>${pw.map(r => `<tr><td class="n">${fmtDT(r.at)}</td><td class="n"><b>${fmtKg(r.data && r.data.kg)}</b></td><td>${esc(r.text || '')}</td><td>${esc(r.author || '')}</td></tr>`).join('')}</table>`;
+  }
+  if(o.notes){
+    const tx = recs.filter(r => r.type === 'relatorio' || r.type === 'ocorrencia');
+    if(tx.length) h += `<h3>Relatórios médicos e ocorrências</h3>${tx.map(r => `<div class="txt"><b class="t">${fmtDT(r.at)} · ${esc(r.title || REC[r.type].title)} · ${esc(r.author || '')}</b>${esc(r.text)}</div>`).join('')}`;
+  }
+  return h;
+}
+function rptSign(o){ return o.sign ? `<div class="sign"><div>Médico(a) veterinário(a) responsável / CRMV</div><div>Plantonista</div></div>` : ''; }
+function buildDayReport(dk, o){
+  const from = dk + 'T00:00', to = dateKey(addDays(parseLocal(dk), 1)) + 'T00:00';
+  const pats = patients(true).filter(p => !p.discharged || DB.all('schedules').some(s => s.patientId === p.id && inRange(s.scheduledAt, from, to)) || DB.all('records').some(r => r.patientId === p.id && inRange(r.at, from, to)));
+  const all = DB.all('schedules').filter(s => pats.some(p => p.id === s.patientId) && inRange(s.scheduledAt, from, to));
+  let body = `<div class="sum"><span><b>${pats.length}</b> paciente${pats.length === 1 ? '' : 's'}</span><span><b>${all.length}</b> agendamentos</span><span class="ok"><b>${all.filter(s => s.status === 'realizada').length}</b> realizados</span><span class="late"><b>${all.filter(s => s.status === 'nao_realizada' || schedStatus(s) === 'late').length}</b> não realizados / atrasados</span><span class="pend"><b>${all.filter(s => ['now','future'].includes(schedStatus(s))).length}</b> pendentes</span></div>`;
+  if(!pats.length) body += '<div class="empty">Nenhum paciente com atividade neste dia.</div>';
+  pats.forEach((p, i) => { body += `<div class="${o.pageEach && i ? 'page' : ''}"><h2 style="--c:${p.color}">${esc(p.name)} <small>(${esc(p.recordNo || '-')})</small></h2>${rptPatientInfo(p, o.photo)}${rptPatientBody(p, from, to, o)}</div>`; });
+  body += rptSign(o);
+  return rptDoc('Relatório do dia', `${WEEK[parseLocal(dk).getDay()]}, ${fmtDate(dk)}`, body);
+}
+function buildPatientReport(pid, from, to, o){
+  const p = DB.get('patients', pid);
+  const toDisp = toLocal(new Date(parseLocal(to).getTime() - 60e3));
+  const per = from.slice(0,10) === toDisp.slice(0,10) ? fmtDate(from) : `${fmtDate(from)} a ${fmtDate(toDisp)}`;
+  const body = `<h2 style="--c:${p.color}">${esc(p.name)} <small>(${esc(p.recordNo || '-')})</small></h2>${rptPatientInfo(p, o.photo)}${rptPatientBody(p, from, to, o)}${rptSign(o)}`;
+  return rptDoc('Prontuário de internação', `${esc(p.name)} · ${per}`, body);
+}
+function buildGridReport(dk){
+  const from = dk + 'T00:00', to = dateKey(addDays(parseLocal(dk), 1)) + 'T00:00';
+  const pats = patients();
+  const sch = DB.all('schedules').filter(s => inRange(s.scheduledAt, from, to));
+  const hours = [...Array(24).keys()];
+  let body = `<table class="grid"><tr><th>Paciente</th>${hours.map(h => `<th>${pad(h)}</th>`).join('')}</tr>`;
+  for(const p of pats){
+    body += `<tr><td class="pn"><b>${esc(p.name)}</b><br>(${esc(p.recordNo || '-')})<br>${p.weight != null ? fmtKg(p.weight) : ''}</td>`;
+    for(const h of hours){
+      const it = sch.filter(s => s.patientId === p.id && +s.scheduledAt.slice(11,13) === h);
+      body += `<td class="c">${it.map(s => { const r = DB.get('prescriptions', s.prescriptionId); const mark = s.status === 'realizada' ? '☑' : s.status === 'programada' ? '☐' : '☒'; const nm = r ? r.name.toUpperCase() : '?'; return `<span class="it">${mark} ${esc(nm.length > 9 ? nm.slice(0, 8) + '.' : nm)}${r && r.dose != null ? `<br>${fmtDose(r.dose)}${esc(r.unit || '')}` : ''}</span>`; }).join('')}</td>`;
+    }
+    body += '</tr>';
+  }
+  body += `</table><div class="muted" style="font-size:8pt">☑ realizado · ☐ pendente (marcar ao executar) · ☒ não realizado/cancelado</div>`;
+  if(!pats.length) body += '<div class="empty">Nenhum paciente internado.</div>';
+  return rptDoc('Mapa de execução', `${WEEK[parseLocal(dk).getDay()]}, ${fmtDate(dk)}`, body, true);
+}
+function showReport(fileName, html, landscape){
+  const w = openSheet({title:'Pré-visualização', full:true, html:`<iframe id="rptFrame" title="Relatório" style="flex:1;width:100%;min-height:60vh;border:1px solid var(--line);border-radius:10px;background:#fff"></iframe>`,
+    footer:`<button class="btn" data-close>Fechar</button><button class="btn pri" data-pdf>${ICON.down} Salvar PDF</button>`});
+  const body = $('.sheet-body', w); body.style.display = 'flex'; body.style.flexDirection = 'column'; body.style.padding = '10px';
+  const fr = $('#rptFrame', w); fr.srcdoc = html;
+  $('[data-close]', w).onclick = () => closeSheet(w);
+  $('[data-pdf]', w).onclick = () => {
+    if(window.AndroidPrint){ AndroidPrint.print(fileName, html, !!landscape); toast('Escolha "Salvar como PDF" na tela de impressão'); return; }
+    try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ toast('Para salvar em PDF, use o app Android'); }
+  };
+}
+function openReportMenu(preset){
+  preset = preset || {};
+  const pats = patients(true);
+  const dk = preset.date || dateKey(state.date);
+  const type = preset.type || 'day';
+  const pid = preset.pid || (pats[0] && pats[0].id) || '';
+  const p0 = pid ? DB.get('patients', pid) : null;
+  const w = openSheet({title:'Gerar PDF', full:true, html:`
+    <div class="f"><label>Tipo de relatório</label>
+      <div class="menu-list" id="rType">
+        ${[['day','Resumo do dia','Todos os pacientes: execuções, parâmetros, peso, relatórios','var(--pri)','clip'],
+           ['grid','Mapa de execução (grade)','Folha em paisagem com horários para imprimir','var(--done)','grid'],
+           ['patient','Prontuário do paciente','Um paciente, em um dia ou período','var(--rel)','paw']].map(([k, l, s, c, ic]) => `<button data-t="${k}" style="${k === type ? 'background:var(--pri-l);border-radius:12px;' : ''}"><span class="mi" style="--c:${c}">${ICON[ic]}</span><span>${l}<small>${s}</small></span></button>`).join('')}
+      </div></div>
+    <div id="rPatBox" class="${type === 'patient' ? '' : 'hidden'}">
+      <div class="f"><label>Paciente</label><select class="inp" id="rpPat">${pats.map(p => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.name)} (${esc(p.recordNo || '-')})${p.discharged ? ' · alta' : ''}</option>`).join('')}</select></div>
+      <div class="f"><label>Período</label><select class="inp" id="rpPer"><option value="day">Um dia</option><option value="range">Intervalo de datas</option><option value="all" ${preset.period === 'all' ? 'selected' : ''}>Toda a internação</option></select></div>
+    </div>
+    <div class="f2" id="rDates"><div class="f"><label id="rD1l">Data</label><input class="inp" type="date" id="rD1" value="${dk}"></div><div class="f hidden" id="rD2b"><label>Até</label><input class="inp" type="date" id="rD2" value="${dk}"></div></div>
+    <div id="rOpts">
+      <label class="flabel">Incluir</label>
+      <div class="card" style="padding:4px 12px">
+        ${[['rx','Prescrição',1],['exec','Execuções',1],['params','Parâmetros clínicos',1],['weight','Peso',1],['notes','Relatórios médicos e ocorrências',1],['photo','Foto do paciente',1],['sign','Campos de assinatura',1],['pageEach','Uma página por paciente',0]].map(([k, l, on]) => `<label class="row" style="padding:9px 0;border-bottom:1px solid #f0f2f5" data-opt="${k}"><input type="checkbox" id="ro_${k}" ${on ? 'checked' : ''} style="width:20px;height:20px"><span>${l}</span></label>`).join('')}
+      </div>
+    </div>`,
+    footer:`<button class="btn" data-close>Cancelar</button><button class="btn pri" data-go>${ICON.clip} Gerar</button>`});
+  let t = type;
+  const sync = () => {
+    $$('#rType button', w).forEach(b => b.style.cssText = b.dataset.t === t ? 'background:var(--pri-l);border-radius:12px;' : '');
+    $('#rPatBox', w).classList.toggle('hidden', t !== 'patient');
+    $('#rOpts', w).classList.toggle('hidden', t === 'grid');
+    $('[data-opt="pageEach"]', w).classList.toggle('hidden', t !== 'day');
+    const per = $('#rpPer', w).value;
+    const showDates = !(t === 'patient' && per === 'all');
+    $('#rDates', w).classList.toggle('hidden', !showDates);
+    $('#rD2b', w).classList.toggle('hidden', !(t === 'patient' && per === 'range'));
+    $('#rD1l', w).textContent = t === 'patient' && per === 'range' ? 'De' : 'Data';
+  };
+  sync();
+  $('#rType', w).onclick = e => { const b = e.target.closest('[data-t]'); if(b){ t = b.dataset.t; sync(); } };
+  $('#rpPer', w).onchange = sync;
+  $('[data-close]', w).onclick = () => closeSheet(w);
+  $('[data-go]', w).onclick = () => {
+    const o = {}; ['rx','exec','params','weight','notes','photo','sign','pageEach'].forEach(k => o[k] = $('#ro_' + k, w).checked);
+    const d1 = $('#rD1', w).value || dateKey(new Date());
+    let html, name, land = false;
+    if(t === 'day'){ html = buildDayReport(d1, o); name = `MapaVet_Resumo_${d1}`; }
+    else if(t === 'grid'){ html = buildGridReport(d1); name = `MapaVet_Mapa_${d1}`; land = true; }
+    else{
+      const id = $('#rpPer', w) && $('#rpPat', w).value; if(!id) return toast('Cadastre um paciente primeiro');
+      const p = DB.get('patients', id), per = $('#rpPer', w).value;
+      let from, to;
+      if(per === 'all'){
+        const ats = [p.admittedAt, ...DB.all('schedules').filter(s => s.patientId === id).map(s => s.scheduledAt), ...DB.all('records').filter(r => r.patientId === id).map(r => r.at)].filter(Boolean).sort();
+        from = (ats[0] || nowLocal()).slice(0,10) + 'T00:00';
+        const last = p.discharged && p.dischargedAt ? p.dischargedAt : nowLocal();
+        to = dateKey(addDays(parseLocal(last), 1)) + 'T00:00';
+      }else{
+        let d2 = per === 'range' ? ($('#rD2', w).value || d1) : d1;
+        let a = d1; if(d2 < a){ const x = a; a = d2; d2 = x; }
+        from = a + 'T00:00'; to = dateKey(addDays(parseLocal(d2), 1)) + 'T00:00';
+      }
+      html = buildPatientReport(id, from, to, o);
+      name = `MapaVet_${p.name.replace(/[^\p{L}\p{N}]+/gu, '_')}_${from.slice(0,10)}`;
+    }
+    closeSheet(w); showReport(name, html, land);
+  };
+}
+
 /* =================== FAB =================== */
 function fabAction(){
   const r = state.route;
@@ -1121,6 +1336,7 @@ function renderSettings(v){
       <div class="set-item">${ICON.db}<div class="t">Armazenamento: <b>${esc(DB.mode)}</b><small>${n.p} pacientes · ${n.r} prescrições · ${n.s} agendamentos · ${n.h} registros</small></div></div>
       <button class="set-item" data-s="export">${ICON.down}<div class="t">Exportar backup (.txt)<small>Arquivo JSON com todos os dados e fotos</small></div></button>
       <button class="set-item" data-s="import">${ICON.up}<div class="t">Importar backup<small>Substitui os dados atuais</small></div></button>
+      <button class="set-item" data-s="pdf">${ICON.pdf}<div class="t">Relatórios em PDF<small>Resumo do dia, mapa em grade, prontuário do paciente</small></div></button>
       <button class="set-item" data-s="update">${ICON.sparkle}<div class="t">${appVersion() ? 'Verificar atualização' : 'Baixar o app Android'}<small>${appVersion() ? 'Versão instalada: 1.' + appVersion() : 'APK mais recente no GitHub'}</small></div></button>
       <button class="set-item" data-s="demo">${ICON.sparkle}<div class="t">Carregar dados de exemplo<small>Charlie e Marisa, com prescrições de hoje</small></div></button>
       <button class="set-item" data-s="wipe" style="color:#c0392b">${ICON.trash}<div class="t">Apagar todos os dados</div></button>
@@ -1138,6 +1354,7 @@ function renderSettings(v){
       catch(err){ toast('Arquivo inválido: ' + err.message); }
     }
     else if(s === 'update') checkUpdate(true);
+    else if(s === 'pdf') openReportMenu();
     else if(s === 'demo') loadDemo();
     else if(s === 'wipe'){ if(await ask('Apagar <b>todos</b> os pacientes, prescrições e histórico deste aparelho?', 'Apagar tudo', true)){ DB.clearAll(); toast('Dados apagados'); render(); } }
   };
