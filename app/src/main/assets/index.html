@@ -337,6 +337,23 @@ h3.sec{font-size:15px;margin:18px 0 8px;color:#3b4652}
   .btn:hover,.chip:hover,.fchip:hover,.quick button:hover,.pcard:hover,.set-item:hover{filter:brightness(.97)}
   .rcp-btns{grid-template-columns:repeat(5,1fr)}
 }
+.ctabs{display:flex;gap:8px;overflow-x:auto;margin-top:8px;scrollbar-width:none}
+.ctabs::-webkit-scrollbar{display:none}
+.ctab{flex:none;height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:#fff;font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px;color:#4a5562}
+.ctab i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.ctab.on{background:#3b4652;color:#fff;border-color:#3b4652}
+.kb{display:inline-block;background:#7b4fd6;color:#fff;font-weight:700;font-size:9px;border-radius:4px;padding:1px 4px;width:max-content;margin-top:2px}
+.tag.purple{background:#efe8fd;color:#6a3fc8}.tag.amber{background:#fff3df;color:#9a5b00}
+.calc-grid{display:grid;gap:12px}
+.cc{padding:14px}
+.cc h3.sec{display:flex;align-items:center;gap:8px}.cc h3.sec svg{width:20px;height:20px;color:var(--pri)}
+.result{background:var(--bg);border-radius:12px;padding:12px;margin:6px 0 10px;line-height:1.6;font-size:14px}
+.result .big{font-size:26px;font-weight:700;color:var(--pri);line-height:1.2}
+.result .hl{background:#fff;border-radius:10px;padding:8px 10px;margin:8px 0;border-left:4px solid var(--pri)}
+.chkrow{padding:6px 0;gap:8px;font-size:14.5px}
+.chkrow input[type=checkbox]{width:20px;height:20px}
+.inp.mini{width:64px;height:38px;padding:0 6px;text-align:right;font-size:15px}
+@media (min-width:900px){.calc-grid{grid-template-columns:1fr 1fr;align-items:start}}
 .banner{background:#fff6e0;color:#7a5a12;font-size:12.5px;padding:8px 12px;text-align:center}
 </style>
 </head>
@@ -353,6 +370,7 @@ h3.sec{font-size:15px;margin:18px 0 8px;color:#3b4652}
   <nav class="bottomnav">
     <button data-nav="map"><span class="nav-ic" data-ic="grid"></span>Mapa</button>
     <button data-nav="patients"><span class="nav-ic" data-ic="paw"></span>Pacientes</button>
+    <button data-nav="calc"><span class="nav-ic" data-ic="calc"></span>Cálculos</button>
     <button data-nav="settings"><span class="nav-ic" data-ic="gear"></span>Ajustes</button>
   </nav>
 </div>
@@ -433,6 +451,7 @@ const ICON = {
   pdf: I('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>'),
   cross: I('<path d="M12 2v20M6 8h12"/>', 'stroke-width="2.6"'),
   heart: I('<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/><path d="M3.5 12h4l2-3 3 6 2-3h6"/>'),
+  calc: I('<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h4"/>'),
   home: I('<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>'),
 };
 
@@ -542,12 +561,13 @@ const PARAMS = [
   {k:'pa', label:'Pressão Arterial', t:'text', ph:'mmHg'},
 ];
 
-function patients(includeDischarged){ return DB.all('patients').filter(p => includeDischarged || !p.discharged).sort((a,b) => a.name.localeCompare(b.name, 'pt-BR')); }
+function patients(includeDischarged){ return DB.all('patients').filter(p => includeDischarged || (!p.discharged && p.kind !== 'ambulatorial')).sort((a,b) => a.name.localeCompare(b.name, 'pt-BR')); }
 function patientSub(p){ return [p.species, p.sex, p.breed, ageStr(p.birth), p.weight != null ? fmtKg(p.weight) : ''].filter(Boolean).join(', '); }
 function initials(n){ return (n||'?').trim().split(/\s+/).slice(0,2).map(w => w[0]).join('').toUpperCase(); }
 function avatar(p, size){ const s = size || 40; return `<span class="avatar" style="width:${s}px;height:${s}px;font-size:${Math.round(s*.38)}px;--pc:${p.color||'#8a96a3'}">${p.photo ? `<img src="${p.photo}" alt="">` : esc(initials(p.name))}</span>`; }
 function nextRecordNo(){ const nums = DB.all('patients').map(p => parseInt(p.recordNo, 10)).filter(n => !isNaN(n)); return String(nums.length ? Math.max(...nums) + 1 : 1001); }
 function fmtDose(v){ return v == null || v === '' ? '' : fmtNum(v); }
+function rxEndLabel(r, short){ if(r.durMode === 'doses' && r.doses){ const last = toLocal(new Date(parseLocal(r.end).getTime() - 60e3)); return short ? `${r.doses} aplicações (última ${fmtDT(last)})` : `${r.doses} aplicações · última: ${fmtDT(last)}`; } return short ? fmtDT(r.end) : `Até: ${fmtDT(r.end)}`; }
 function rxLabel(r){
   let s = (r.name || '').toUpperCase();
   if(r.dose != null && r.dose !== '') s += `, ${fmtDose(r.dose)} ${r.unit || ''}`.trimEnd();
@@ -555,6 +575,46 @@ function rxLabel(r){
   if(r.interval) s += `, a cada ${r.interval}h`;
   else if(r.single) s += r.adhoc ? ' (avulso)' : ', dose única';
   return s;
+}
+
+
+/* =================== CLÍNICAS E TIPOS DE PACIENTE =================== */
+const KINDS = {paciente:'Paciente internado', hospede:'Hóspede (hotel)', ambulatorial:'Atendimento (sem internação)'};
+const KIND_DATE = {paciente:'Internado em', hospede:'Hospedado em', ambulatorial:'Atendido em'};
+function clinics(){ return settings().clinics || []; }
+function curClinic(){ const c = state.clinic || settings().curClinic || 'all'; return c === 'all' || clinics().some(x => x.id === c) ? c : 'all'; }
+function inClinic(p){ const c = curClinic(); return c === 'all' || p.clinicId === c; }
+function clinicName(id){ const c = clinics().find(x => x.id === id); return c ? c.name : ''; }
+function clinicTabs(){
+  const cs = clinics(); if(!cs.length) return '';
+  const cur = curClinic();
+  return `<div class="ctabs">${[{id:'all', name:'Todas', color:'#8a96a3'}, ...cs].map(c => `<button class="ctab ${cur === c.id ? 'on' : ''}" data-clinic="${c.id}" style="--c:${c.color || '#8a96a3'}"><i></i>${esc(c.name)}</button>`).join('')}</div>`;
+}
+function setClinic(id){ state.clinic = id; saveSettings({curClinic: id}); state.scrolledFor = null; render(); }
+function kindBadge(p){ return p.kind === 'hospede' ? '<span class="kb">HÓSPEDE</span>' : ''; }
+function kindTag(p){ return p.kind === 'hospede' ? '<span class="tag purple">Hóspede</span>' : p.kind === 'ambulatorial' ? '<span class="tag amber">Atendimento</span>' : '<span class="tag green">Internado</span>'; }
+function openClinicForm(id){
+  const ex = id ? clinics().find(c => c.id === id) : null;
+  const c = ex ? {...ex} : {id: uid(), name:'', color: COLORS[clinics().length % COLORS.length]};
+  const w = openSheet({title: ex ? 'Editar clínica' : 'Nova clínica', html:`<div class="f"><label>Nome da clínica <span class="req">*</span></label><input class="inp" id="clName" value="${esc(c.name)}" placeholder="Ex.: Clínica Vital"></div>
+    <div class="f"><label>Cor</label><div class="colors">${COLORS.map(x => `<button data-c="${x}" style="--c:${x}" class="${c.color === x ? 'on' : ''}"></button>`).join('')}</div></div>`,
+    footer:`${ex ? `<button class="btn danger" data-del>${ICON.trash} Excluir</button>` : `<button class="btn" data-close>Cancelar</button>`}<button class="btn ok" data-save>${ICON.check} Salvar</button>`});
+  w.querySelector('.sheet').onclick = async e => {
+    const b = e.target.closest('[data-c]'); if(b){ c.color = b.dataset.c; $$('[data-c]', w).forEach(x => x.classList.toggle('on', x === b)); return; }
+    if(e.target.closest('[data-close]')) return closeSheet(w);
+    if(e.target.closest('[data-del]')){
+      const n = DB.all('patients').filter(p => p.clinicId === c.id).length;
+      if(!(await ask(`Excluir a clínica <b>${esc(c.name)}</b>?${n ? ` Os ${n} pacientes dela continuam cadastrados, sem clínica.` : ''}`, 'Excluir', true))) return;
+      DB.putMany('patients', DB.all('patients').filter(p => p.clinicId === c.id).map(p => Object.assign(p, {clinicId: null})));
+      saveSettings({clinics: clinics().filter(x => x.id !== c.id)}); closeSheet(w); toast('Clínica excluída'); refresh(); return;
+    }
+    if(e.target.closest('[data-save]')){
+      c.name = $('#clName', w).value.trim(); if(!c.name){ $('#clName', w).classList.add('err'); return toast('Informe o nome'); }
+      const list = clinics().filter(x => x.id !== c.id); list.push(c);
+      saveSettings({clinics: ex ? clinics().map(x => x.id === c.id ? c : x) : list});
+      closeSheet(w); toast(ex ? 'Clínica atualizada' : 'Clínica adicionada'); refresh();
+    }
+  };
 }
 
 /* schedule generation */
@@ -565,7 +625,7 @@ function ensureSchedules(){
   const out = [];
   for(const r of DB.all('prescriptions')){
     if(r.status !== 'ativa') continue;
-    const p = DB.get('patients', r.patientId); if(!p || p.discharged) continue;
+    const p = DB.get('patients', r.patientId); if(!p || p.discharged || p.kind === 'ambulatorial') continue;
     const start = parseLocal(r.start).getTime();
     const end = r.end ? parseLocal(r.end).getTime() : Infinity;
     const lim = Math.min(horizon, end);
@@ -680,12 +740,13 @@ function render(){
   $('#backBtn').classList.toggle('hidden', !state.stack.length);
   $$('.bottomnav button').forEach(b => b.classList.toggle('active', b.dataset.nav === (r.name === 'patient' ? 'patients' : r.name)));
   $('#topActions').innerHTML = '';
-  const v = $('#view'); v.className = ''; v.onclick = null;
+  const v = $('#view'); v.className = ''; v.onclick = null; v.oninput = null; v.onchange = null;
   if(r.name === 'map') renderMap(v);
   else if(r.name === 'patients') renderPatients(v);
   else if(r.name === 'patient') renderPatient(v, r.id);
   else if(r.name === 'settings') renderSettings(v);
-  $('#fab').classList.toggle('hidden', r.name === 'settings');
+  else if(r.name === 'calc') renderCalc(v);
+  $('#fab').classList.toggle('hidden', r.name === 'settings' || r.name === 'calc');
 }
 function refresh(){ render(); sheets.forEach(w => w._refresh && w._refresh()); }
 
@@ -697,7 +758,7 @@ function renderMap(v){
   $('#pdfBtn').onclick = () => openReportMenu({date: dateKey(state.date)});
   ensureSchedules();
   const d = state.date, dk = dateKey(d), today = dk === dateKey(new Date());
-  const pats = patients();
+  const pats = patients().filter(inClinic);
   const pids = new Set(pats.map(p => p.id));
   const day = DB.all('schedules').filter(s => s.scheduledAt.startsWith(dk) && pids.has(s.patientId));
   const cnt = {done:0, late:0, pend:0};
@@ -709,6 +770,7 @@ function renderMap(v){
       <button class="nav-btn" data-act="next" aria-label="Próximo dia">${ICON.right}</button>
       ${today ? '' : `<button class="today-btn" data-act="today">Hoje</button>`}
     </div>
+    ${clinicTabs()}
     <div class="map-sub">
       <div class="stats">
         <span class="stat"><i style="background:var(--late)"></i>${cnt.late} atrasada${cnt.late === 1 ? '' : 's'}</span>
@@ -727,7 +789,7 @@ function renderMap(v){
     h += `<div class="grid-wrap" id="gridWrap"><div class="grid"><div class="g-corner">Paciente</div>`;
     for(let i = 0; i < 24; i++) h += `<div class="g-hour ${today && i === nh ? 'nowc' : ''}">${pad(i)}</div>`;
     for(const p of pats){
-      h += `<button class="g-name" data-pat="${p.id}" style="--pc:${p.color}">${avatar(p, 30)}<span class="g-nm"><b>${esc(p.name)}</b><small>(${esc(p.recordNo || '-')})</small><small>${esc(p.weight != null ? fmtKg(p.weight) : (p.breed || ''))}</small>${cprBadge(p, true)}</span></button>`;
+      h += `<button class="g-name" data-pat="${p.id}" style="--pc:${p.color}">${avatar(p, 30)}<span class="g-nm"><b>${esc(p.name)}</b><small>(${esc(p.recordNo || '-')})</small><small>${esc(p.weight != null ? fmtKg(p.weight) : (p.breed || ''))}</small>${kindBadge(p)}${cprBadge(p, true)}</span></button>`;
       for(let i = 0; i < 24; i++){
         const it = slots[p.id + '|' + i] || [];
         const st = slotStatus(it);
@@ -754,6 +816,7 @@ function renderMap(v){
   di.onchange = () => { if(di.value){ state.date = parseLocal(di.value); state.scrolledFor = null; render(); } };
   const op = $('#onlyPend', v); if(op) op.onchange = () => { state.onlyPending = op.checked; render(); };
   v.onclick = e => {
+    const cl = e.target.closest('[data-clinic]'); if(cl){ setClinic(cl.dataset.clinic); return; }
     const a = e.target.closest('[data-act],[data-mode],[data-slot],[data-pat],[data-quick],[data-sched]'); if(!a) return;
     if(a.dataset.act === 'prev'){ state.date = addDays(state.date, -1); state.scrolledFor = null; render(); }
     else if(a.dataset.act === 'next'){ state.date = addDays(state.date, 1); state.scrolledFor = null; render(); }
@@ -865,24 +928,27 @@ function openSchedule(id){
 function renderPatients(v){
   $('#title').textContent = 'Pacientes';
   v.innerHTML = `<div class="pad">
+    ${clinicTabs()}<div style="height:${clinics().length ? 10 : 0}px"></div>
     <div class="search">${ICON.search}<input id="pSearch" type="search" placeholder="Buscar por nome, nº, tutor..." value="${esc(state.patSearch)}"></div>
-    <div class="chips">${[['int','Internados'],['alta','Alta / óbito'],['all','Todos']].map(([k, l]) => `<button class="chip ${state.patFilter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
+    <div class="chips">${[['int','Internados'],['hosp','Hóspedes'],['amb','Atendidos'],['alta','Alta / óbito'],['all','Todos']].map(([k, l]) => `<button class="chip ${state.patFilter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
     <div id="pList"></div></div>`;
   const draw = () => {
     const q = state.patSearch.trim().toLowerCase();
     const dk = dateKey(new Date());
-    const list = patients(true).filter(p => state.patFilter === 'all' || (state.patFilter === 'alta' ? p.discharged : !p.discharged))
+    const F = {int: p => !p.discharged && (p.kind || 'paciente') === 'paciente', hosp: p => !p.discharged && p.kind === 'hospede', amb: p => !p.discharged && p.kind === 'ambulatorial', alta: p => p.discharged, all: () => true};
+    const list = patients(true).filter(inClinic).filter(F[state.patFilter] || F.all)
       .filter(p => !q || [p.name, p.recordNo, p.tutor, p.breed].some(x => (x || '').toLowerCase().includes(q)));
     const sch = DB.all('schedules');
     $('#pList', v).innerHTML = list.length ? list.map(p => {
       const pend = sch.filter(s => s.patientId === p.id && s.scheduledAt.startsWith(dk) && s.status === 'programada');
       const late = pend.filter(s => schedStatus(s) === 'late').length;
-      return `<button class="card pcard" data-pat="${p.id}" style="--pc:${p.color}">${avatar(p, 54)}<div class="pc-main"><div class="pc-name">${esc(p.name)} <small>(${esc(p.recordNo || '-')})</small></div><div class="pc-sub">${esc(patientSub(p))}${p.tutor ? `<br>Tutor: ${esc(p.tutor)}` : ''}</div><div class="pc-tags">${p.deceased ? '<span class="tag dark">† Óbito</span>' : p.discharged ? '<span class="tag gray">Alta</span>' : `<span class="tag green">Internado</span>${late ? `<span class="tag red">${late} atrasada${late > 1 ? 's' : ''}</span>` : ''}${pend.length - late ? `<span class="tag blue">${pend.length - late} pendente${pend.length - late > 1 ? 's' : ''} hoje</span>` : ''}`}${cprBadge(p, true)}${p.reason ? `<span class="tag">${esc(p.reason.length > 28 ? p.reason.slice(0, 28) + '…' : p.reason)}</span>` : ''}</div></div></button>`;
+      return `<button class="card pcard" data-pat="${p.id}" style="--pc:${p.color}">${avatar(p, 54)}<div class="pc-main"><div class="pc-name">${esc(p.name)} <small>(${esc(p.recordNo || '-')})</small></div><div class="pc-sub">${esc(patientSub(p))}${p.tutor ? `<br>Tutor: ${esc(p.tutor)}` : ''}</div><div class="pc-tags">${p.deceased ? '<span class="tag dark">† Óbito</span>' : p.discharged ? '<span class="tag gray">Alta</span>' : `${kindTag(p)}${late ? `<span class="tag red">${late} atrasada${late > 1 ? 's' : ''}</span>` : ''}${pend.length - late ? `<span class="tag blue">${pend.length - late} pendente${pend.length - late > 1 ? 's' : ''} hoje</span>` : ''}`}${cprBadge(p, true)}${p.clinicId && clinicName(p.clinicId) && curClinic() === 'all' ? `<span class="tag">${esc(clinicName(p.clinicId))}</span>` : ''}${p.reason ? `<span class="tag">${esc(p.reason.length > 28 ? p.reason.slice(0, 28) + '…' : p.reason)}</span>` : ''}</div></div></button>`;
     }).join('') : `<div class="empty">${ICON.paw}<h3>${q ? 'Nenhum resultado' : 'Nenhum paciente'}</h3><p>${q ? 'Tente outro termo de busca.' : 'Toque em + para cadastrar o primeiro paciente.'}</p></div>`;
   };
   draw();
   $('#pSearch', v).oninput = e => { state.patSearch = e.target.value; draw(); };
   v.onclick = e => {
+    const cl = e.target.closest('[data-clinic]'); if(cl){ setClinic(cl.dataset.clinic); return; }
     const f = e.target.closest('[data-f]'); if(f){ state.patFilter = f.dataset.f; render(); return; }
     const p = e.target.closest('[data-pat]'); if(p) go({name:'patient', id:p.dataset.pat, tab:'hist'});
   };
@@ -890,10 +956,13 @@ function renderPatients(v){
 
 function openPatientForm(id){
   const ex = id ? DB.get('patients', id) : null;
-  const p = ex ? {...ex} : {id: uid(), recordNo: nextRecordNo(), species:'Canina', sex:'', color: COLORS[DB.all('patients').length % COLORS.length], admittedAt: nowLocal(), photo:null};
+  const p = ex ? {...ex} : {id: uid(), recordNo: nextRecordNo(), species:'Canina', sex:'', color: COLORS[DB.all('patients').length % COLORS.length], admittedAt: nowLocal(), photo:null,
+    kind: state.patFilter === 'hosp' ? 'hospede' : state.patFilter === 'amb' ? 'ambulatorial' : 'paciente', clinicId: curClinic() !== 'all' ? curClinic() : null};
   const [ay, am] = ageParts(p.birth);
   const w = openSheet({title: ex ? 'Editar paciente' : 'Novo paciente', full:true, html:`
     <div class="photo-pick"><span id="phPrev">${avatar(p, 84)}</span><div class="grow"><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn sm pri" data-photo>${ICON.cam} ${p.photo ? 'Trocar foto' : 'Adicionar foto'}</button><button class="btn sm ${p.photo ? '' : 'hidden'}" data-rmphoto>Remover</button></div><div class="hint">Câmera ou galeria</div></div></div>
+    <div class="f2"><div class="f"><label>Tipo</label><select class="inp" id="pKind">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${(p.kind || 'paciente') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      ${clinics().length ? `<div class="f"><label>Clínica</label><select class="inp" id="pClin"><option value="">—</option>${clinics().map(c => `<option value="${c.id}" ${p.clinicId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>` : '<div></div>'}</div>
     <div class="f"><label>Nome <span class="req">*</span></label><input class="inp" id="pName" value="${esc(p.name || '')}" autocomplete="off"></div>
     <div class="f2"><div class="f"><label>Nº prontuário</label><input class="inp" id="pNo" value="${esc(p.recordNo || '')}" inputmode="numeric"></div>
       <div class="f"><label>Espécie</label><select class="inp" id="pSp">${['Canina','Felina','Ave','Roedor','Réptil','Outra'].map(x => `<option ${p.species === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
@@ -901,15 +970,16 @@ function openPatientForm(id){
       <div class="f"><label>Raça</label><input class="inp" id="pBreed" value="${esc(p.breed || '')}" placeholder="S.R.D"></div></div>
     <div class="f"><label>Idade</label><div class="f3" style="grid-template-columns:1fr 1fr 1.4fr"><input class="inp" id="pAy" inputmode="numeric" placeholder="anos" value="${p.birth ? ay : ''}"><input class="inp" id="pAm" inputmode="numeric" placeholder="meses" value="${p.birth ? am : ''}"><input class="inp" type="date" id="pBirth" value="${p.birth ? p.birth.slice(0,10) : ''}"></div><div class="hint">Anos/meses ou data de nascimento</div></div>
     <div class="f2"><div class="f"><label>Peso (kg)</label><input class="inp" id="pW" inputmode="decimal" value="${p.weight != null ? fmtNum(p.weight, 3) : ''}" placeholder="0,000"></div>
-      <div class="f"><label>Internado em</label><input class="inp" type="date" id="pAdm" value="${(p.admittedAt || '').slice(0,10)}"></div></div>
+      <div class="f"><label id="pAdmL">${KIND_DATE[p.kind || 'paciente']}</label><input class="inp" type="date" id="pAdm" value="${(p.admittedAt || '').slice(0,10)}"></div></div>
     <div class="f2"><div class="f"><label>Tutor</label><input class="inp" id="pTutor" value="${esc(p.tutor || '')}"></div>
       <div class="f"><label>Telefone</label><input class="inp" id="pPhone" type="tel" value="${esc(p.phone || '')}"></div></div>
-    <div class="f"><label>Motivo da internação</label><textarea class="inp" id="pReason" rows="2" style="min-height:64px">${esc(p.reason || '')}</textarea></div>
+    <div class="f"><label>Motivo</label><textarea class="inp" id="pReason" rows="2" style="min-height:64px">${esc(p.reason || '')}</textarea></div>
     <div class="f"><label>Alergias / alertas</label><input class="inp" id="pAlert" value="${esc(p.alerts || '')}" placeholder="Ex.: alérgico a dipirona"></div>
     <div class="f"><label>Cor no mapa</label><div class="colors">${COLORS.map(c => `<button data-c="${c}" style="--c:${c}" class="${p.color === c ? 'on' : ''}"></button>`).join('')}</div></div>`,
     footer:`<button class="btn" data-close>Cancelar</button><button class="btn ok" data-save>${ICON.check} Salvar</button>`});
   const setAgeFromYM = () => { const y = parseInt($('#pAy', w).value, 10) || 0, m = parseInt($('#pAm', w).value, 10) || 0; if(!$('#pAy', w).value && !$('#pAm', w).value) return; const n = new Date(); const b = new Date(n.getFullYear() - y, n.getMonth() - m, n.getDate()); $('#pBirth', w).value = dateKey(b); };
   $('#pAy', w).oninput = $('#pAm', w).oninput = setAgeFromYM;
+  $('#pKind', w).onchange = e => { $('#pAdmL', w).textContent = KIND_DATE[e.target.value]; };
   $('#pBirth', w).onchange = e => { const [y, m] = ageParts(e.target.value); $('#pAy', w).value = e.target.value ? y : ''; $('#pAm', w).value = e.target.value ? m : ''; };
   const redraw = () => { $('#phPrev', w).innerHTML = avatar(p, 84); $('[data-rmphoto]', w).classList.toggle('hidden', !p.photo); };
   w.querySelector('.sheet').onclick = async e => {
@@ -922,13 +992,14 @@ function openPatientForm(id){
       const wt = parseNum($('#pW', w).value);
       Object.assign(p, {name, recordNo: $('#pNo', w).value.trim(), species: $('#pSp', w).value, sex: $('#pSex', w).value, breed: $('#pBreed', w).value.trim(),
         birth: $('#pBirth', w).value || null, weight: wt, admittedAt: $('#pAdm', w).value ? $('#pAdm', w).value + 'T00:00' : null, tutor: $('#pTutor', w).value.trim(), phone: $('#pPhone', w).value.trim(),
-        reason: $('#pReason', w).value.trim(), alerts: $('#pAlert', w).value.trim()});
+        reason: $('#pReason', w).value.trim(), alerts: $('#pAlert', w).value.trim(), kind: $('#pKind', w).value, clinicId: $('#pClin', w) ? ($('#pClin', w).value || null) : (p.clinicId || null)});
       if(!ex) p.createdAt = nowLocal();
       DB.put('patients', p);
       if(!ex && wt != null) DB.put('records', {id: uid(), patientId: p.id, type:'peso', at: nowLocal(), createdAt: nowLocal(), author: userName(), title:'Peso', data:{kg: wt}, text:'Peso de admissão'});
       closeSheet(w);
       if(ex){ toast('Paciente atualizado'); refresh(); }
-      else { toast('Paciente cadastrado — adicione a prescrição'); go({name:'patient', id:p.id, tab:'rx'}); }
+      else if(p.kind === 'ambulatorial'){ toast('Atendimento registrado'); go({name:'patient', id:p.id, tab:'hist'}); }
+      else { toast((p.kind === 'hospede' ? 'Hóspede cadastrado' : 'Paciente cadastrado') + ' — adicione a prescrição'); go({name:'patient', id:p.id, tab:'rx'}); }
     }
   };
 }
@@ -947,8 +1018,8 @@ function renderPatient(v, id){
       <div class="grow" style="min-width:0">
         <h2>${esc(p.name)} <small>(${esc(p.recordNo || '-')})</small></h2>
         <div class="sub">${esc(patientSub(p))}</div>
-        <div class="meta">${p.tutor ? `<b>Tutor:</b> ${esc(p.tutor)}${p.phone ? ' · ' + esc(p.phone) : ''}<br>` : ''}${p.reason ? `<b>Motivo:</b> ${esc(p.reason)}<br>` : ''}${p.admittedAt ? `<b>Internado em:</b> ${fmtDate(p.admittedAt)}` : ''}${p.deceased ? `<br><span class="tag dark">† Óbito em ${fmtDT(p.deceasedAt)}</span>` : p.discharged ? ` · <span class="tag gray">Alta ${fmtDate(p.dischargedAt)}</span>` : ''}</div>
-        <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${cprBadge(p)}</div>
+        <div class="meta">${p.tutor ? `<b>Tutor:</b> ${esc(p.tutor)}${p.phone ? ' · ' + esc(p.phone) : ''}<br>` : ''}${p.reason ? `<b>Motivo:</b> ${esc(p.reason)}<br>` : ''}${p.admittedAt ? `<b>${KIND_DATE[p.kind || 'paciente']}:</b> ${fmtDate(p.admittedAt)}` : ''}${p.deceased ? `<br><span class="tag dark">† Óbito em ${fmtDT(p.deceasedAt)}</span>` : p.discharged ? ` · <span class="tag gray">Alta ${fmtDate(p.dischargedAt)}</span>` : ''}</div>
+        <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${p.discharged ? '' : kindTag(p)}${p.clinicId && clinicName(p.clinicId) ? `<span class="tag">${esc(clinicName(p.clinicId))}</span>` : ''}${cprBadge(p)}</div>
         ${p.alerts ? `<div class="tag red" style="margin-top:6px;display:inline-block">⚠ ${esc(p.alerts)}</div>` : ''}
       </div>
     </div>
@@ -1017,7 +1088,7 @@ function rxHTML(p){
     const next = sch.filter(s => s.prescriptionId === r.id && s.status === 'programada' && parseLocal(s.scheduledAt) > new Date()).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))[0];
     const active = r.status === 'ativa';
     h += `<div class="card rx ${active ? '' : 'susp'}"><div class="rx-name">${esc(rxLabel(r))}</div>
-      <div class="rx-meta">Início: ${fmtDT(r.start)}${r.end ? ` · Até: ${fmtDT(r.end)}` : (r.interval ? ' · Uso contínuo' : '')}${active ? (next ? `<br>Próxima: <b>${fmtDT(next.scheduledAt)}</b>` : '') : `<br><b>Suspensa</b>${r.suspendedAt ? ' em ' + fmtDT(r.suspendedAt) : ''}`}${r.notes ? `<br>Obs.: ${esc(r.notes)}` : ''}<br><span class="small">Prescrito por ${esc(r.author || '—')}</span></div>
+      <div class="rx-meta">Início: ${fmtDT(r.start)}${r.end ? ` · ${rxEndLabel(r)}` : (r.interval ? ' · Uso contínuo' : '')}${active ? (next ? `<br>Próxima: <b>${fmtDT(next.scheduledAt)}</b>` : '') : `<br><b>Suspensa</b>${r.suspendedAt ? ' em ' + fmtDT(r.suspendedAt) : ''}`}${r.notes ? `<br>Obs.: ${esc(r.notes)}` : ''}<br><span class="small">Prescrito por ${esc(r.author || '—')}</span></div>
       ${today.length ? `<div class="rx-times">${today.map(s => `<span class="s-${schedStatus(s) === 'now' ? 'now' : schedStatus(s)}" style="animation:none">${fmtTime(s.scheduledAt)}</span>`).join('')}</div>` : ''}
       <div class="rx-actions">${active ? `<button class="btn sm" data-editrx="${r.id}">${ICON.edit} Editar</button><button class="btn sm" data-susp="${r.id}">Suspender</button>` : ''}<button class="btn sm danger" data-delrx="${r.id}">${ICON.trash} Excluir</button></div></div>`;
   }
@@ -1028,7 +1099,9 @@ function patientMenu(p){
     <button data-m="edit"><span class="mi" style="--c:var(--pri)">${ICON.edit}</span><span>Editar dados do paciente</span></button>
     <button data-m="photo"><span class="mi" style="--c:#8e44ad">${ICON.cam}</span><span>Alterar foto</span></button>
     ${p.deceased ? '' : `<button data-m="cpr"><span class="mi" style="--c:#c62828">${ICON.heart}</span><span>Protocolo de reanimação<small>Status ONR, doses de emergência e modo RCP</small></span></button>`}
-    ${p.deceased ? '' : `<button data-m="alta"><span class="mi" style="--c:${p.discharged ? 'var(--done)' : '#7f8c8d'}">${ICON.home}</span><span>${p.discharged ? 'Reinternar paciente' : 'Dar alta'}<small>${p.discharged ? 'Volta a aparecer no mapa' : 'Remove do mapa e suspende as prescrições'}</small></span></button>`}
+    ${p.deceased ? '' : `<button data-m="calc"><span class="mi" style="--c:var(--par)">${ICON.calc}</span><span>Calculadoras<small>Dose e fluidoterapia com o peso do paciente</small></span></button>`}
+    ${!p.deceased && p.kind === 'ambulatorial' ? `<button data-m="internar"><span class="mi" style="--c:var(--done)">${ICON.home}</span><span>Internar paciente<small>Passa a aparecer no mapa de execução</small></span></button>` : ''}
+    ${p.deceased || p.kind === 'ambulatorial' ? '' : `<button data-m="alta"><span class="mi" style="--c:${p.discharged ? 'var(--done)' : '#7f8c8d'}">${ICON.home}</span><span>${p.discharged ? 'Reinternar paciente' : 'Dar alta'}<small>${p.discharged ? 'Volta a aparecer no mapa' : 'Remove do mapa e suspende as prescrições'}</small></span></button>`}
     ${p.deceased ? `<button data-m="deathpdf"><span class="mi" style="--c:#2b2f36">${ICON.pdf}</span><span>Declaração de óbito (PDF)</span></button><button data-m="undeath"><span class="mi" style="--c:#7f8c8d">${ICON.cross}</span><span>Reverter óbito<small>Se foi declarado por engano</small></span></button>` : `<button data-m="obito"><span class="mi" style="--c:#2b2f36">${ICON.cross}</span><span>Declarar óbito<small>Registra no prontuário e gera a declaração em PDF</small></span></button>`}
     <button data-m="pdf"><span class="mi" style="--c:var(--rel)">${ICON.pdf}</span><span>Gerar PDF do paciente<small>Prontuário do dia, de um período ou da internação</small></span></button>
     <button data-m="del"><span class="mi" style="--c:var(--late)">${ICON.trash}</span><span>Excluir paciente<small>Apaga também prescrições e histórico</small></span></button></div>`});
@@ -1037,6 +1110,8 @@ function patientMenu(p){
     const m = b.dataset.m; closeSheet(w);
     if(m === 'edit') openPatientForm(p.id);
     else if(m === 'cpr') openCprSheet(p.id);
+    else if(m === 'calc') go({name:'calc', pid:p.id});
+    else if(m === 'internar'){ p.kind = 'paciente'; p.admittedAt = nowLocal(); DB.put('patients', p); DB.put('records', {id: uid(), patientId: p.id, type:'ocorrencia', at: nowLocal(), createdAt: nowLocal(), author: userName(), title:'Internação', text:'Paciente internado após atendimento.'}); toast('Paciente internado'); render(); }
     else if(m === 'obito') openDeathForm(p.id);
     else if(m === 'undeath') revertDeath(p);
     else if(m === 'deathpdf'){ const rr = DB.all('records').filter(r => r.patientId === p.id && r.type === 'obito').sort((a, b) => b.at.localeCompare(a.at))[0]; if(rr) showReport(`MapaVet_Obito_${p.name.replace(/[^\p{L}\p{N}]+/gu, '_')}`, buildDeathReport(p, rr)); else toast('Registro de óbito não encontrado'); }
@@ -1064,12 +1139,13 @@ function patientMenu(p){
 }
 
 /* =================== PRESCRIPTION =================== */
-function openRxForm(pid, rxId, startAt, adhoc){
+function openRxForm(pid, rxId, startAt, adhoc, preset){
   const ex = rxId ? DB.get('prescriptions', rxId) : null;
   const pats = patients();
   if(!pid && !pats.length) return toast('Cadastre um paciente primeiro');
-  const r = ex ? {...ex} : {route:'Subcutânea', unit:'ml', interval: adhoc ? 0 : 8, start: startAt || nowLocal().slice(0,14) + '00'};
-  const durDays = ex && ex.end && ex.interval ? Math.round((parseLocal(ex.end) - parseLocal(ex.start)) / 864e5 * 10) / 10 : '';
+  const r = ex ? {...ex} : Object.assign({route:'Subcutânea', unit:'ml', interval: adhoc ? 0 : 8, start: startAt || nowLocal().slice(0,14) + '00'}, preset || {});
+  const durMode = ex && ex.durMode === 'doses' ? 'doses' : 'days';
+  const durDays = ex && ex.end && ex.interval ? (durMode === 'doses' ? (ex.doses || '') : Math.round((parseLocal(ex.end) - parseLocal(ex.start)) / 864e5 * 10) / 10) : '';
   const w = openSheet({title: ex ? 'Editar prescrição' : adhoc ? 'Agendamento avulso' : 'Nova prescrição', full:true, html:`
     ${pid ? ptHead(DB.get('patients', pid)) : `<div class="f"><label>Paciente <span class="req">*</span></label><select class="inp" id="rPat">${pats.map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.recordNo || '-')})</option>`).join('')}</select></div>`}
     <div class="f"><label>Medicamento / procedimento <span class="req">*</span></label><input class="inp" id="rName" list="rxNames" value="${esc(r.name || '')}" placeholder="Ex.: Dipirona, Troca de decúbito" autocomplete="off"><datalist id="rxNames">${[...new Set(DB.all('prescriptions').map(x => x.name))].map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
@@ -1078,7 +1154,7 @@ function openRxForm(pid, rxId, startAt, adhoc){
     <div class="f2"><div class="f"><label>Via</label><select class="inp" id="rRoute"><option value="">—</option>${ROUTES.map(u => `<option ${r.route === u ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
       <div class="f"><label>Frequência</label><select class="inp" id="rInt">${FREQS.map(([v, l]) => `<option value="${v}" ${+r.interval === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
     <div class="f"><label>Primeira dose</label>${dtFields('rS', r.start)}</div>
-    <div class="f" id="durBox"><label>Duração (dias)</label><input class="inp" id="rDur" inputmode="decimal" value="${durDays}" placeholder="Vazio = uso contínuo até suspender"></div>
+    <div class="f" id="durBox"><label>Duração</label><div class="row"><input class="inp grow" id="rDur" inputmode="decimal" value="${durDays}" placeholder="Vazio = contínuo"><select class="inp" id="rDurM" style="width:150px"><option value="days" ${durMode === 'days' ? 'selected' : ''}>dias</option><option value="doses" ${durMode === 'doses' ? 'selected' : ''}>aplicações</option></select></div><div class="hint">Em branco = uso contínuo até suspender</div></div>
     <div class="f"><label>Observações</label><input class="inp" id="rNotes" value="${esc(r.notes || '')}" placeholder="Ex.: dar em jejum, diluir em 2 ml"></div>
     <div class="preview" id="rPrev"></div>
     ${ex ? '<p class="hint">Ao salvar, os horários futuros ainda não realizados serão recalculados.</p>' : ''}`,
@@ -1090,17 +1166,21 @@ function openRxForm(pid, rxId, startAt, adhoc){
     if(!iv){ $('#rPrev', w).innerHTML = `Dose única em <b>${fmtDT(st)}</b>`; return; }
     const s = parseLocal(st), ts = [];
     for(let t = s.getTime(), i = 0; i < 24/iv && i < 24; t += iv*HOUR, i++) ts.push(fmtTime(toLocal(new Date(t))));
-    const dur = parseNum($('#rDur', w).value);
-    $('#rPrev', w).innerHTML = `Horários: <b>${ts.join(', ')}</b>${iv > 24 ? '' : ''}<br>${dur ? `Até ${fmtDT(toLocal(new Date(s.getTime() + dur*864e5)))}` : 'Uso contínuo'}`;
+    const dur = parseNum($('#rDur', w).value), mode = $('#rDurM', w).value;
+    const endTxt = !dur ? 'Uso contínuo' : mode === 'doses' ? `${Math.round(dur)} aplicações · última em ${fmtDT(toLocal(new Date(s.getTime() + (Math.round(dur) - 1) * iv * HOUR)))}` : `Até ${fmtDT(toLocal(new Date(s.getTime() + dur*864e5)))}`;
+    $('#rPrev', w).innerHTML = `Horários: <b>${ts.join(', ')}</b><br>${endTxt}`;
   };
   $$('input,select', w).forEach(i => i.addEventListener('input', prev)); $$('[data-now]', w).forEach(b => b.addEventListener('click', prev)); prev();
   $('[data-close]', w).onclick = () => closeSheet(w);
   $('[data-save]', w).onclick = () => {
     const name = $('#rName', w).value.trim(); if(!name){ $('#rName', w).classList.add('err'); return toast('Informe o medicamento/procedimento'); }
     const start = readDT(w, 'rS'); if(!start) return toast('Informe data e hora da primeira dose');
-    const iv = +$('#rInt', w).value, dur = parseNum($('#rDur', w).value);
+    const iv = +$('#rInt', w).value, dur = parseNum($('#rDur', w).value), mode = $('#rDurM', w).value;
+    if(iv && dur != null && dur <= 0) return toast('Duração inválida');
+    const nDoses = mode === 'doses' && dur ? Math.max(1, Math.round(dur)) : null;
+    const endAt = !iv || !dur ? null : nDoses ? toLocal(new Date(parseLocal(start).getTime() + (nDoses - 1) * iv * HOUR + 60e3)) : toLocal(new Date(parseLocal(start).getTime() + dur*864e5));
     Object.assign(r, {patientId: pid || $('#rPat', w).value, name, dose: parseNum($('#rDose', w).value), unit: $('#rUnit', w).value, route: $('#rRoute', w).value,
-      interval: iv, single: !iv, adhoc: !!(adhoc || r.adhoc), start, end: iv && dur ? toLocal(new Date(parseLocal(start).getTime() + dur*864e5)) : null, notes: $('#rNotes', w).value.trim()});
+      interval: iv, single: !iv, adhoc: !!(adhoc || r.adhoc), start, end: endAt, durMode: nDoses ? 'doses' : 'days', doses: nDoses, notes: $('#rNotes', w).value.trim()});
     if(!ex){ r.id = uid(); r.status = 'ativa'; r.createdAt = nowLocal(); r.author = userName(); }
     else {
       // remove future pending schedules so they regenerate with new times
@@ -1430,7 +1510,7 @@ td.n{white-space:nowrap}
 .phs{display:flex;flex-wrap:wrap;gap:6px;margin:-3px 0 10px}.phs img{width:58mm;height:44mm;object-fit:cover;border:1px solid #ccc;border-radius:3px;break-inside:avoid}`;
 function rptDoc(title, sub, body, landscape){
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${RPT_CSS}${landscape ? '@page{size:A4 landscape;margin:8mm}' : ''}</style></head><body>
-  <div class="hdr"><div><h1>${esc(title)}</h1><div class="sub">${sub}</div></div><div class="meta">Gerado em ${fmtDT(nowLocal())}<br>por ${esc(userName())}</div></div>
+  <div class="hdr"><div><h1>${esc(title)}</h1><div class="sub">${sub}</div></div><div class="meta">${curClinic() !== 'all' ? `<b>${esc(clinicName(curClinic()))}</b><br>` : ''}Gerado em ${fmtDT(nowLocal())}<br>por ${esc(userName())}</div></div>
   ${body}
   <div class="foot">Mapa de Execução Vet${appVersion() ? ' · v1.' + appVersion() : ''}</div></body></html>`;
 }
@@ -1445,24 +1525,25 @@ function rptStatus(s){
 const inRange = (at, from, to) => at && at >= from && at < to;
 function rptPatientInfo(p, withPhoto){
   return `<div class="pinfo">${withPhoto && p.photo ? `<img src="${p.photo}" alt="">` : ''}<div><b>${esc(p.name)}</b> (${esc(p.recordNo || '-')}) · ${esc(patientSub(p))}<br>
-    ${p.tutor ? `Tutor: ${esc(p.tutor)}${p.phone ? ' · ' + esc(p.phone) : ''}<br>` : ''}${p.reason ? `Motivo: ${esc(p.reason)}<br>` : ''}${p.admittedAt ? `Internado em ${fmtDate(p.admittedAt)}` : ''}${p.deceased ? ` · <b>Óbito em ${fmtDT(p.deceasedAt)}</b>` : p.discharged ? ` · Alta em ${fmtDT(p.dischargedAt)}` : ''}${p.cpr && p.cpr.status ? `<br>Reanimação: <b>${CPR_STATUS[p.cpr.status]}</b>${p.cpr.by ? ' (autorizado por ' + esc(p.cpr.by) + ')' : ''}` : ''}
+    ${p.tutor ? `Tutor: ${esc(p.tutor)}${p.phone ? ' · ' + esc(p.phone) : ''}<br>` : ''}${p.reason ? `Motivo: ${esc(p.reason)}<br>` : ''}${p.admittedAt ? `${KIND_DATE[p.kind || 'paciente']} ${fmtDate(p.admittedAt)}` : ''}${p.clinicId && clinicName(p.clinicId) ? ' · ' + esc(clinicName(p.clinicId)) : ''}${p.deceased ? ` · <b>Óbito em ${fmtDT(p.deceasedAt)}</b>` : p.discharged ? ` · Alta em ${fmtDT(p.dischargedAt)}` : ''}${p.cpr && p.cpr.status ? `<br>Reanimação: <b>${CPR_STATUS[p.cpr.status]}</b>${p.cpr.by ? ' (autorizado por ' + esc(p.cpr.by) + ')' : ''}` : ''}
     ${p.alerts ? `<br><span class="alert">⚠ ${esc(p.alerts)}</span>` : ''}</div></div>`;
 }
 function rptPatientBody(p, from, to, o){
   let h = '';
-  const sch = DB.all('schedules').filter(s => s.patientId === p.id && inRange(s.scheduledAt, from, to)).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+  const sch = DB.all('schedules').filter(s => s.patientId === p.id && s.status !== 'programada' && inRange(s.scheduledAt, from, to)).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
   const recs = DB.all('records').filter(r => r.patientId === p.id && inRange(r.at, from, to)).sort((a, b) => a.at.localeCompare(b.at));
-  const done = sch.filter(s => s.status === 'realizada').length, notDone = sch.filter(s => s.status === 'nao_realizada').length, late = sch.filter(s => schedStatus(s) === 'late').length;
-  const pend = sch.filter(s => ['now','future'].includes(schedStatus(s))).length;
-  h += `<div class="sum"><span><b>${sch.length}</b> agendamentos</span><span class="ok"><b>${done}</b> realizados</span>${notDone ? `<span class="late"><b>${notDone}</b> não realizados</span>` : ''}${late ? `<span class="late"><b>${late}</b> atrasados</span>` : ''}${pend ? `<span class="pend"><b>${pend}</b> pendentes</span>` : ''}</div>`;
+  const sameDay = from.slice(0,10) === toLocal(new Date(parseLocal(to).getTime() - 60e3)).slice(0,10);
+  const when = at => sameDay ? fmtTime(at) : fmtDate(at).slice(0,5) + ' ' + fmtTime(at);
+  const done = sch.filter(s => s.status === 'realizada').length, notDone = sch.filter(s => s.status === 'nao_realizada').length;
+  h += `<div class="sum"><span class="ok"><b>${done}</b> realizada${done === 1 ? '' : 's'}</span>${notDone ? `<span class="late"><b>${notDone}</b> não realizada${notDone === 1 ? '' : 's'}</span>` : ''}</div>`;
   if(o.rx){
     const rxs = DB.all('prescriptions').filter(r => r.patientId === p.id && r.start < to && (!r.end || r.end > from)).sort((a, b) => a.start.localeCompare(b.start));
     h += `<h3>Prescrição</h3>`;
-    h += rxs.length ? `<table><tr><th>Medicamento / procedimento</th><th>Início</th><th>Término</th><th>Situação</th><th>Obs.</th></tr>${rxs.map(r => `<tr><td>${esc(rxLabel(r))}</td><td class="n">${fmtDT(r.start)}</td><td class="n">${r.end ? fmtDT(r.end) : (r.interval ? 'Contínuo' : '—')}</td><td>${r.status === 'ativa' ? 'Ativa' : 'Suspensa'}</td><td>${esc(r.notes || '')}</td></tr>`).join('')}</table>` : '<div class="empty">Sem prescrições no período.</div>';
+    h += rxs.length ? `<table><tr><th>Medicamento / procedimento</th><th>Início</th><th>Término</th><th>Situação</th><th>Obs.</th></tr>${rxs.map(r => `<tr><td>${esc(rxLabel(r))}</td><td class="n">${fmtDT(r.start)}</td><td class="n">${r.end ? rxEndLabel(r, true) : (r.interval ? 'Contínuo' : '—')}</td><td>${r.status === 'ativa' ? 'Ativa' : 'Suspensa'}</td><td>${esc(r.notes || '')}</td></tr>`).join('')}</table>` : '<div class="empty">Sem prescrições no período.</div>';
   }
   if(o.exec){
     h += `<h3>Execuções</h3>`;
-    h += sch.length ? `<table><tr><th>Programado</th><th>Procedimento</th><th>Situação</th><th>Realizado</th><th>Por</th><th>Obs.</th></tr>${sch.map(s => { const r = DB.get('prescriptions', s.prescriptionId); return `<tr><td class="n">${from.slice(0,10) === to.slice(0,10) || to.slice(0,10) === toLocal(addDays(parseLocal(from), 1)).slice(0,10) ? fmtTime(s.scheduledAt) : fmtDate(s.scheduledAt).slice(0,5) + ' ' + fmtTime(s.scheduledAt)}</td><td>${esc(r ? rxLabel(r) : '—')}</td><td>${rptStatus(s)}</td><td class="n">${s.doneAt && s.status === 'realizada' ? (s.doneAt.slice(0,10) === s.scheduledAt.slice(0,10) ? fmtTime(s.doneAt) : fmtDate(s.doneAt).slice(0,5) + ' ' + fmtTime(s.doneAt)) : ''}</td><td>${esc(s.doneBy || '')}</td><td>${esc(s.notes || '')}</td></tr>`; }).join('')}</table>` : '<div class="empty">Nenhum agendamento no período.</div>';
+    h += sch.length ? `<table><tr><th>Programado</th><th>Procedimento</th><th>Situação</th><th>Realizado</th><th>Por</th><th>Obs.</th></tr>${sch.map(s => { const r = DB.get('prescriptions', s.prescriptionId); return `<tr><td class="n">${when(s.scheduledAt)}</td><td>${esc(r ? rxLabel(r) : '—')}</td><td>${rptStatus(s)}</td><td class="n">${s.doneAt && s.status === 'realizada' ? (sameDay && s.doneAt.slice(0,10) === s.scheduledAt.slice(0,10) ? fmtTime(s.doneAt) : fmtDate(s.doneAt).slice(0,5) + ' ' + fmtTime(s.doneAt)) : ''}</td><td>${esc(s.doneBy || '')}</td><td>${esc(s.notes || '')}</td></tr>`; }).join('')}</table>` : '<div class="empty">Nenhuma execução registrada no período.</div>';
   }
   if(o.params){
     const pr = recs.filter(r => r.type === 'parametros');
@@ -1487,26 +1568,32 @@ function rptPatientBody(p, from, to, o){
   return h;
 }
 function rptSign(o){ return o.sign ? `<div class="sign"><div>Médico(a) veterinário(a) responsável / CRMV</div><div>Plantonista</div></div>` : ''; }
-function buildDayReport(dk, o){
-  const from = dk + 'T00:00', to = dateKey(addDays(parseLocal(dk), 1)) + 'T00:00';
-  const pats = patients(true).filter(p => !p.discharged || DB.all('schedules').some(s => s.patientId === p.id && inRange(s.scheduledAt, from, to)) || DB.all('records').some(r => r.patientId === p.id && inRange(r.at, from, to)));
-  const all = DB.all('schedules').filter(s => pats.some(p => p.id === s.patientId) && inRange(s.scheduledAt, from, to));
-  let body = `<div class="sum"><span><b>${pats.length}</b> paciente${pats.length === 1 ? '' : 's'}</span><span><b>${all.length}</b> agendamentos</span><span class="ok"><b>${all.filter(s => s.status === 'realizada').length}</b> realizados</span><span class="late"><b>${all.filter(s => s.status === 'nao_realizada' || schedStatus(s) === 'late').length}</b> não realizados / atrasados</span><span class="pend"><b>${all.filter(s => ['now','future'].includes(schedStatus(s))).length}</b> pendentes</span></div>`;
-  if(!pats.length) body += '<div class="empty">Nenhum paciente com atividade neste dia.</div>';
-  pats.forEach((p, i) => { body += `<div class="${o.pageEach && i ? 'page' : ''}"><h2 style="--c:${p.color}">${esc(p.name)} <small>(${esc(p.recordNo || '-')})</small></h2>${rptPatientInfo(p, o.photo)}${rptPatientBody(p, from, to, o)}</div>`; });
+function periodLabel(from, to){
+  const toD = toLocal(new Date(parseLocal(to).getTime() - 60e3));
+  if(from.slice(11) === '00:00' && to.slice(11) === '00:00' && from.slice(0,10) === toD.slice(0,10)) return `${WEEK[parseLocal(from).getDay()]}, ${fmtDate(from)}`;
+  if(from.slice(11) === '00:00' && to.slice(11) === '00:00') return `${fmtDate(from)} a ${fmtDate(toD)}`;
+  return `${fmtDate(from)} ${fmtTime(from)} até ${fmtDate(to)} ${fmtTime(to)}`;
+}
+function isFullDay(from, to){ return from.slice(11) === '00:00' && to === dateKey(addDays(parseLocal(from), 1)) + 'T00:00'; }
+function buildShiftReport(from, to, o){
+  const active = p => !p.discharged && p.kind !== 'ambulatorial';
+  const pats = patients(true).filter(inClinic).filter(p => active(p) || DB.all('schedules').some(s => s.patientId === p.id && s.status !== 'programada' && inRange(s.scheduledAt, from, to)) || DB.all('records').some(r => r.patientId === p.id && inRange(r.at, from, to)));
+  const all = DB.all('schedules').filter(s => s.status !== 'programada' && pats.some(p => p.id === s.patientId) && inRange(s.scheduledAt, from, to));
+  let body = `<div class="sum"><span><b>${pats.length}</b> paciente${pats.length === 1 ? '' : 's'}</span><span class="ok"><b>${all.filter(s => s.status === 'realizada').length}</b> execuções realizadas</span><span class="late"><b>${all.filter(s => s.status === 'nao_realizada').length}</b> não realizadas</span></div>`;
+  if(!pats.length) body += '<div class="empty">Nenhum paciente com atividade no período.</div>';
+  pats.forEach((p, i) => { body += `<div class="${o.pageEach && i ? 'page' : ''}"><h2 style="--c:${p.color}">${esc(p.name)} <small>(${esc(p.recordNo || '-')})${p.kind === 'hospede' ? ' · hóspede' : p.kind === 'ambulatorial' ? ' · atendimento' : ''}</small></h2>${rptPatientInfo(p, o.photo)}${rptPatientBody(p, from, to, o)}</div>`; });
   body += rptSign(o);
-  return rptDoc('Relatório do dia', `${WEEK[parseLocal(dk).getDay()]}, ${fmtDate(dk)}`, body);
+  return rptDoc(isFullDay(from, to) ? 'Relatório do dia' : 'Relatório do plantão', periodLabel(from, to), body);
 }
 function buildPatientReport(pid, from, to, o){
   const p = DB.get('patients', pid);
-  const toDisp = toLocal(new Date(parseLocal(to).getTime() - 60e3));
-  const per = from.slice(0,10) === toDisp.slice(0,10) ? fmtDate(from) : `${fmtDate(from)} a ${fmtDate(toDisp)}`;
+  const per = periodLabel(from, to);
   const body = `<h2 style="--c:${p.color}">${esc(p.name)} <small>(${esc(p.recordNo || '-')})</small></h2>${rptPatientInfo(p, o.photo)}${rptPatientBody(p, from, to, o)}${rptSign(o)}`;
-  return rptDoc('Prontuário de internação', `${esc(p.name)} · ${per}`, body);
+  return rptDoc(p.kind === 'ambulatorial' ? 'Prontuário de atendimento' : p.kind === 'hospede' ? 'Relatório de hospedagem' : 'Prontuário de internação', `${esc(p.name)} · ${per}`, body);
 }
 function buildGridReport(dk){
   const from = dk + 'T00:00', to = dateKey(addDays(parseLocal(dk), 1)) + 'T00:00';
-  const pats = patients();
+  const pats = patients().filter(inClinic);
   const sch = DB.all('schedules').filter(s => inRange(s.scheduledAt, from, to));
   const hours = [...Array(24).keys()];
   let body = `<table class="grid"><tr><th>Paciente</th>${hours.map(h => `<th>${pad(h)}</th>`).join('')}</tr>`;
@@ -1533,72 +1620,183 @@ function showReport(fileName, html, landscape){
     try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ toast('Para salvar em PDF, use o app Android'); }
   };
 }
+function defaultShift(){
+  const ref = new Date(Date.now() - HOUR), h = ref.getHours();
+  const d = h >= 8 ? ref : addDays(ref, -1);
+  return `${dateKey(d)}T${h >= 8 && h < 20 ? '08' : '20'}:00`;
+}
 function openReportMenu(preset){
   preset = preset || {};
-  const pats = patients(true);
+  const pats = patients(true).filter(inClinic);
   const dk = preset.date || dateKey(state.date);
   const type = preset.type || 'day';
   const pid = preset.pid || (pats[0] && pats[0].id) || '';
-  const p0 = pid ? DB.get('patients', pid) : null;
+  const sh = defaultShift();
+  const PER = [['shift','Plantão de 12 horas'],['last12','Últimas 12 horas'],['day','Dia inteiro (00h–24h)'],['custom','Período personalizado'],['all','Toda a internação']];
   const w = openSheet({title:'Gerar PDF', full:true, html:`
     <div class="f"><label>Tipo de relatório</label>
       <div class="menu-list" id="rType">
-        ${[['day','Resumo do dia','Todos os pacientes: execuções, parâmetros, peso, relatórios','var(--pri)','clip'],
+        ${[['day','Resumo do plantão / dia','Todos os pacientes: execuções realizadas, parâmetros, peso, relatórios','var(--pri)','clip'],
            ['grid','Mapa de execução (grade)','Folha em paisagem com horários para imprimir','var(--done)','grid'],
-           ['patient','Prontuário do paciente','Um paciente, em um dia ou período','var(--rel)','paw']].map(([k, l, s, c, ic]) => `<button data-t="${k}" style="${k === type ? 'background:var(--pri-l);border-radius:12px;' : ''}"><span class="mi" style="--c:${c}">${ICON[ic]}</span><span>${l}<small>${s}</small></span></button>`).join('')}
+           ['patient','Prontuário do paciente','Um paciente, em um plantão, dia ou período','var(--rel)','paw']].map(([k, l, s2, c, ic]) => `<button data-t="${k}"><span class="mi" style="--c:${c}">${ICON[ic]}</span><span>${l}<small>${s2}</small></span></button>`).join('')}
       </div></div>
-    <div id="rPatBox" class="${type === 'patient' ? '' : 'hidden'}">
-      <div class="f"><label>Paciente</label><select class="inp" id="rpPat">${pats.map(p => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.name)} (${esc(p.recordNo || '-')})${p.discharged ? ' · alta' : ''}</option>`).join('')}</select></div>
-      <div class="f"><label>Período</label><select class="inp" id="rpPer"><option value="day">Um dia</option><option value="range">Intervalo de datas</option><option value="all" ${preset.period === 'all' ? 'selected' : ''}>Toda a internação</option></select></div>
-    </div>
-    <div class="f2" id="rDates"><div class="f"><label id="rD1l">Data</label><input class="inp" type="date" id="rD1" value="${dk}"></div><div class="f hidden" id="rD2b"><label>Até</label><input class="inp" type="date" id="rD2" value="${dk}"></div></div>
+    <div id="rPatBox" class="f"><label>Paciente</label><select class="inp" id="rpPat">${pats.map(p => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.name)} (${esc(p.recordNo || '-')})${p.deceased ? ' · óbito' : p.discharged ? ' · alta' : ''}</option>`).join('')}</select></div>
+    <div id="rPerBox" class="f"><label>Período</label><select class="inp" id="rPer">${PER.map(([k, l]) => `<option value="${k}" ${k === (preset.period || (type === 'patient' ? 'day' : 'shift')) ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div id="pDay" class="f"><label>Data</label><input class="inp" type="date" id="rD1" value="${dk}"></div>
+    <div id="pShift"><div class="f2"><div class="f"><label>Início do plantão</label><input class="inp" type="date" id="rSD" value="${sh.slice(0,10)}"></div><div class="f"><label>Hora</label><input class="inp" type="time" id="rST" value="${sh.slice(11,16)}"></div></div></div>
+    <div id="pCustom"><div class="f2"><div class="f"><label>De</label><input class="inp" type="date" id="rFD" value="${dk}"></div><div class="f"><label>Hora</label><input class="inp" type="time" id="rFT" value="08:00"></div></div>
+      <div class="f2"><div class="f"><label>Até</label><input class="inp" type="date" id="rTD" value="${dk}"></div><div class="f"><label>Hora</label><input class="inp" type="time" id="rTT" value="20:00"></div></div></div>
+    <div class="preview" id="rPerTxt" style="margin-bottom:14px"></div>
     <div id="rOpts">
       <label class="flabel">Incluir</label>
       <div class="card" style="padding:4px 12px">
-        ${[['rx','Prescrição',1],['exec','Execuções',1],['params','Parâmetros clínicos',1],['weight','Peso',1],['notes','Relatórios médicos e ocorrências',1],['photo','Foto do paciente',1],['recph','Fotos dos registros',1],['sign','Campos de assinatura',1],['pageEach','Uma página por paciente',0]].map(([k, l, on]) => `<label class="row" style="padding:9px 0;border-bottom:1px solid #f0f2f5" data-opt="${k}"><input type="checkbox" id="ro_${k}" ${on ? 'checked' : ''} style="width:20px;height:20px"><span>${l}</span></label>`).join('')}
+        ${[['rx','Prescrição',1],['exec','Execuções realizadas',1],['params','Parâmetros clínicos',1],['weight','Peso',1],['notes','Relatórios médicos e ocorrências',1],['photo','Foto do paciente',1],['recph','Fotos dos registros',1],['sign','Campos de assinatura',1],['pageEach','Uma página por paciente',0]].map(([k, l, on]) => `<label class="row" style="padding:9px 0;border-bottom:1px solid #f0f2f5" data-opt="${k}"><input type="checkbox" id="ro_${k}" ${on ? 'checked' : ''} style="width:20px;height:20px"><span>${l}</span></label>`).join('')}
       </div>
+      <p class="hint">Execuções pendentes (ainda não realizadas) não entram no relatório.</p>
     </div>`,
     footer:`<button class="btn" data-close>Cancelar</button><button class="btn pri" data-go>${ICON.clip} Gerar</button>`});
   let t = type;
+  const range = () => {
+    const per = t === 'grid' ? 'day' : $('#rPer', w).value;
+    if(per === 'day'){ const d = $('#rD1', w).value || dateKey(new Date()); return {from: d + 'T00:00', to: dateKey(addDays(parseLocal(d), 1)) + 'T00:00'}; }
+    if(per === 'last12'){ const n = nowLocal(); return {from: toLocal(new Date(parseLocal(n).getTime() - 12*HOUR)), to: n}; }
+    if(per === 'shift'){ const f = `${$('#rSD', w).value}T${$('#rST', w).value || '20:00'}`; return {from: f, to: toLocal(new Date(parseLocal(f).getTime() + 12*HOUR))}; }
+    if(per === 'custom'){ let a = `${$('#rFD', w).value}T${$('#rFT', w).value || '00:00'}`, b = `${$('#rTD', w).value}T${$('#rTT', w).value || '00:00'}`; if(b < a){ const x = a; a = b; b = x; } return {from: a, to: b}; }
+    const id = $('#rpPat', w).value, p = DB.get('patients', id);
+    const ats = [p && p.admittedAt, ...DB.all('schedules').filter(s => s.patientId === id && s.status !== 'programada').map(s => s.scheduledAt), ...DB.all('records').filter(r => r.patientId === id).map(r => r.at)].filter(Boolean).sort();
+    const last = p && p.discharged && p.dischargedAt ? p.dischargedAt : nowLocal();
+    return {from: (ats[0] || nowLocal()).slice(0,10) + 'T00:00', to: dateKey(addDays(parseLocal(last), 1)) + 'T00:00'};
+  };
   const sync = () => {
     $$('#rType button', w).forEach(b => b.style.cssText = b.dataset.t === t ? 'background:var(--pri-l);border-radius:12px;' : '');
     $('#rPatBox', w).classList.toggle('hidden', t !== 'patient');
+    $('#rPerBox', w).classList.toggle('hidden', t === 'grid');
     $('#rOpts', w).classList.toggle('hidden', t === 'grid');
     $('[data-opt="pageEach"]', w).classList.toggle('hidden', t !== 'day');
-    const per = $('#rpPer', w).value;
-    const showDates = !(t === 'patient' && per === 'all');
-    $('#rDates', w).classList.toggle('hidden', !showDates);
-    $('#rD2b', w).classList.toggle('hidden', !(t === 'patient' && per === 'range'));
-    $('#rD1l', w).textContent = t === 'patient' && per === 'range' ? 'De' : 'Data';
+    const allOpt = $('#rPer option[value="all"]', w); allOpt.hidden = t !== 'patient'; if(t !== 'patient' && $('#rPer', w).value === 'all') $('#rPer', w).value = 'shift';
+    const per = t === 'grid' ? 'day' : $('#rPer', w).value;
+    $('#pDay', w).classList.toggle('hidden', per !== 'day');
+    $('#pShift', w).classList.toggle('hidden', per !== 'shift');
+    $('#pCustom', w).classList.toggle('hidden', per !== 'custom');
+    const r = range();
+    $('#rPerTxt', w).innerHTML = t === 'grid' ? 'Mapa de horários do dia escolhido.' : `Período: <b>${fmtDT(r.from)}</b> até <b>${fmtDT(r.to)}</b>`;
   };
   sync();
   $('#rType', w).onclick = e => { const b = e.target.closest('[data-t]'); if(b){ t = b.dataset.t; sync(); } };
-  $('#rpPer', w).onchange = sync;
+  w.querySelector('.sheet-body').addEventListener('change', sync);
   $('[data-close]', w).onclick = () => closeSheet(w);
   $('[data-go]', w).onclick = () => {
     const o = {}; ['rx','exec','params','weight','notes','photo','recph','sign','pageEach'].forEach(k => o[k] = $('#ro_' + k, w).checked);
-    const d1 = $('#rD1', w).value || dateKey(new Date());
+    const r = range();
+    if(!r.from || r.from.length < 16 || r.from === r.to) return toast('Confira o período');
     let html, name, land = false;
-    if(t === 'day'){ html = buildDayReport(d1, o); name = `MapaVet_Resumo_${d1}`; }
-    else if(t === 'grid'){ html = buildGridReport(d1); name = `MapaVet_Mapa_${d1}`; land = true; }
+    const stamp = r.from.replace('T', '_').replace(':', 'h');
+    if(t === 'day'){ html = buildShiftReport(r.from, r.to, o); name = `MapaVet_${isFullDay(r.from, r.to) ? 'Dia' : 'Plantao'}_${stamp}`; }
+    else if(t === 'grid'){ const d = r.from.slice(0,10); html = buildGridReport(d); name = `MapaVet_Mapa_${d}`; land = true; }
     else{
-      const id = $('#rpPer', w) && $('#rpPat', w).value; if(!id) return toast('Cadastre um paciente primeiro');
-      const p = DB.get('patients', id), per = $('#rpPer', w).value;
-      let from, to;
-      if(per === 'all'){
-        const ats = [p.admittedAt, ...DB.all('schedules').filter(s => s.patientId === id).map(s => s.scheduledAt), ...DB.all('records').filter(r => r.patientId === id).map(r => r.at)].filter(Boolean).sort();
-        from = (ats[0] || nowLocal()).slice(0,10) + 'T00:00';
-        const last = p.discharged && p.dischargedAt ? p.dischargedAt : nowLocal();
-        to = dateKey(addDays(parseLocal(last), 1)) + 'T00:00';
-      }else{
-        let d2 = per === 'range' ? ($('#rD2', w).value || d1) : d1;
-        let a = d1; if(d2 < a){ const x = a; a = d2; d2 = x; }
-        from = a + 'T00:00'; to = dateKey(addDays(parseLocal(d2), 1)) + 'T00:00';
-      }
-      html = buildPatientReport(id, from, to, o);
-      name = `MapaVet_${p.name.replace(/[^\p{L}\p{N}]+/gu, '_')}_${from.slice(0,10)}`;
+      const id = $('#rpPat', w).value; if(!id) return toast('Cadastre um paciente primeiro');
+      const p = DB.get('patients', id);
+      html = buildPatientReport(id, r.from, r.to, o);
+      name = `MapaVet_${p.name.replace(/[^\p{L}\p{N}]+/gu, '_')}_${stamp}`;
     }
     closeSheet(w); showReport(name, html, land);
+  };
+}
+
+
+/* =================== CALCULADORAS =================== */
+const DOSE_U = {mg: 1, ug: 0.001};
+const CONC_U = {mg: 1, ug: 0.001, g: 1000, pct: 10};
+const CONC_L = {mg:'mg/ml', ug:'µg/ml', g:'g/ml', pct:'%'};
+const r2 = n => Math.round(n * 100) / 100;
+function renderCalc(v){
+  $('#title').textContent = 'Calculadoras';
+  const pats = DB.all('patients').filter(p => !p.deceased && !p.discharged).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  if(state.route.pid){ state.calcPid = state.route.pid; state.route.pid = null; state.calcVals = Object.assign(state.calcVals || {}, {cKg: null}); }
+  const pid = state.calcPid || '';
+  const p = pid ? DB.get('patients', pid) : null;
+  const sv = state.calcVals || {};
+  const kg = sv.cKg != null ? sv.cKg : (p && p.weight != null ? fmtNum(p.weight, 3) : '');
+  v.innerHTML = `<div class="pad">
+    <div class="card" style="padding:12px 14px;margin-bottom:12px"><div class="f2" style="align-items:end">
+      <div class="f" style="margin:0"><label>Paciente</label><select class="inp" id="cPat"><option value="">— digitar o peso —</option>${pats.map(x => `<option value="${x.id}" ${x.id === pid ? 'selected' : ''}>${esc(x.name)}${x.weight != null ? ' · ' + fmtKg(x.weight) : ''}</option>`).join('')}</select></div>
+      <div class="f" style="margin:0"><label>Peso (kg)</label><input class="inp" id="cKg" inputmode="decimal" value="${esc(kg)}" placeholder="0,000"></div></div></div>
+    <div class="calc-grid">
+      <div class="card cc"><h3 class="sec" style="margin-top:0">${ICON.syringe} Cálculo de dose</h3>
+        <div class="f"><label>Medicamento (opcional)</label><input class="inp" id="dName" list="dNames" placeholder="Ex.: Metadona" autocomplete="off"><datalist id="dNames">${[...new Set(DB.all('prescriptions').map(x => x.name))].map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+        <div class="f"><label>Dose</label><div class="row"><input class="inp grow" id="dDose" inputmode="decimal" placeholder="0,2"><select class="inp" id="dDU" style="width:118px"><option value="mg">mg/kg</option><option value="ug">µg/kg</option></select></div></div>
+        <div class="f"><label>Concentração</label><div class="row"><input class="inp grow" id="dConc" inputmode="decimal" placeholder="10"><select class="inp" id="dCU" style="width:118px">${Object.entries(CONC_L).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div><div class="hint" id="dHint"></div></div>
+        <div class="result" id="dRes"></div>
+        <div class="row" style="justify-content:flex-end"><button class="btn sm" data-c="presc">${ICON.rx} Prescrever</button></div>
+      </div>
+      <div class="card cc"><h3 class="sec" style="margin-top:0">${ICON.pulse} Fluidoterapia</h3>
+        <div class="f"><label>Manutenção</label><div class="row"><select class="inp grow" id="fAge"><option value="2">Adulto · 2 ml/kg/h</option><option value="3">Filhote · 3 ml/kg/h</option><option value="4">Filhote · 4 ml/kg/h</option><option value="c">Outra taxa</option></select><input class="inp hidden" id="fRate" inputmode="decimal" style="width:96px" placeholder="ml/kg/h"></div></div>
+        <div class="f2"><div class="f"><label>Desidratação (%)</label><input class="inp" id="fDh" inputmode="decimal" placeholder="0"></div><div class="f"><label>Repor em (horas)</label><input class="inp" id="fH" inputmode="numeric" value="24"></div></div>
+        <div class="f"><label>Perdas contínuas</label>
+          <label class="row chkrow"><input type="checkbox" id="fVo"><span class="grow">Vômito</span><input class="inp mini" id="fVoR" inputmode="decimal" value="1,6"><span class="small muted">ml/kg/h</span></label>
+          <label class="row chkrow"><input type="checkbox" id="fDi"><span class="grow">Diarreia</span><input class="inp mini" id="fDiR" inputmode="decimal" value="2"><span class="small muted">ml/kg/h</span></label></div>
+        <div class="result" id="fRes"></div>
+        <div class="row" style="justify-content:flex-end"><button class="btn sm" data-c="fsave">${ICON.clip} Salvar no prontuário</button></div>
+      </div>
+    </div>
+    <p class="hint" style="margin-top:12px">Confira sempre o resultado antes de administrar.</p>
+  </div>`;
+  const ids = ['dName','dDose','dDU','dConc','dCU','fAge','fRate','fDh','fH','fVo','fVoR','fDi','fDiR'];
+  ids.forEach(id => { const el = $('#' + id, v); if(sv[id] == null) return; if(el.type === 'checkbox') el.checked = sv[id]; else el.value = sv[id]; });
+  const val = id => $('#' + id, v);
+  const num = id => parseNum(val(id).value);
+  const calc = () => {
+    state.calcVals = state.calcVals || {};
+    ids.concat(['cKg']).forEach(id => { const el = val(id); state.calcVals[id] = el.type === 'checkbox' ? el.checked : el.value; });
+    const w = num('cKg');
+    // dose
+    const dose = num('dDose'), conc = num('dConc'), du = val('dDU').value, cu = val('dCU').value;
+    val('dHint').textContent = cu === 'pct' ? '1% = 10 mg/ml (ex.: lidocaína 2% = 20 mg/ml)' : cu === 'g' ? '1 g/ml = 1000 mg/ml' : '';
+    let dh = '';
+    if(w && dose != null){
+      const mg = w * dose * DOSE_U[du];
+      dh += `<div>Dose total: <b>${fmtNum(r2(mg))} mg</b>${mg < 1 ? ` (${fmtNum(r2(mg * 1000))} µg)` : ''}</div>`;
+      if(conc){ const ml = mg / (conc * CONC_U[cu]); dh = `<div class="big">${fmtNum(r2(ml))} ml</div>` + dh + `<div class="small muted">${fmtNum(w)} kg × ${fmtNum(dose)} ${du === 'ug' ? 'µg' : 'mg'}/kg ÷ ${fmtNum(conc)} ${CONC_L[cu]}${cu === 'pct' ? ` (${fmtNum(conc * 10)} mg/ml)` : ''}</div>`; state.calcMl = r2(ml); }
+      else state.calcMl = null;
+    }else{ dh = '<span class="muted">Informe peso, dose e concentração.</span>'; state.calcMl = null; }
+    val('dRes').innerHTML = dh;
+    // fluido
+    val('fRate').classList.toggle('hidden', val('fAge').value !== 'c');
+    const rate = val('fAge').value === 'c' ? (num('fRate') || 0) : +val('fAge').value;
+    const pct = num('fDh') || 0, hrs = num('fH') || 24;
+    let fh = '';
+    if(w){
+      const m = rate * w, def = w * pct / 100 * 1000, d = pct ? def / hrs : 0;
+      const vo = val('fVo').checked ? (num('fVoR') || 0) * w : 0, di = val('fDi').checked ? (num('fDiR') || 0) * w : 0, loss = vo + di;
+      const tot = m + d + loss, after = m + loss;
+      const drops = x => `macro (20 gt/ml): <b>${fmtNum(r2(x * 20 / 60))} gt/min</b>${x > 0 ? ` · 1 gota a cada ${fmtNum(r2(3600 / (x * 20)))} s` : ''}<br>micro (60 gt/ml): <b>${fmtNum(r2(x))} gt/min</b>`;
+      fh = `<div>Manutenção: <b>${fmtNum(r2(m))} ml/h</b> <span class="muted small">(${fmtNum(rate)} ml/kg/h)</span></div>
+        ${pct ? `<div>Desidratação ${fmtNum(pct)}%: déficit <b>${fmtNum(r2(def))} ml</b> → <b>${fmtNum(r2(d))} ml/h</b> <span class="muted small">em ${fmtNum(hrs)} h</span></div>` : ''}
+        ${loss ? `<div>Perdas: <b>${fmtNum(r2(loss))} ml/h</b> <span class="muted small">${[vo ? 'vômito ' + fmtNum(r2(vo)) : '', di ? 'diarreia ' + fmtNum(r2(di)) : ''].filter(Boolean).join(' + ')}</span></div>` : ''}
+        <div class="hl"><div class="small muted">${pct ? `Primeiras ${fmtNum(hrs)} h` : 'Taxa'}</div><div class="big">${fmtNum(r2(tot))} ml/h</div><div class="small">${fmtNum(r2(tot * (pct ? hrs : 24)))} ml em ${pct ? fmtNum(hrs) : 24} h</div><div class="small" style="margin-top:4px">${drops(tot)}</div></div>
+        ${pct ? `<div class="hl" style="border-left-color:var(--done)"><div class="small muted">Depois de ${fmtNum(hrs)} h (sem desidratação${loss ? ', mantendo as perdas se continuarem' : ''})</div><div class="big" style="color:var(--done)">${fmtNum(r2(after))} ml/h</div><div class="small" style="margin-top:4px">${drops(after)}</div></div>` : ''}
+        <div class="small muted">Déficit = peso × % desidratação × 10 (ml), dividido pelas horas de reposição. Total = manutenção + desidratação + perdas.</div>`;
+      state.fluidTxt = `Peso ${fmtKg(w)} · manutenção ${fmtNum(rate)} ml/kg/h = ${fmtNum(r2(m))} ml/h` + (pct ? `\nDesidratação ${fmtNum(pct)}%: déficit ${fmtNum(r2(def))} ml em ${fmtNum(hrs)} h = ${fmtNum(r2(d))} ml/h` : '') + (loss ? `\nPerdas: ${fmtNum(r2(loss))} ml/h` : '') + `\nTaxa${pct ? ` nas primeiras ${fmtNum(hrs)} h` : ''}: ${fmtNum(r2(tot))} ml/h (${fmtNum(r2(tot * 20 / 60))} gt/min macro)` + (pct ? `\nApós ${fmtNum(hrs)} h: ${fmtNum(r2(after))} ml/h` : '');
+    }else{ fh = '<span class="muted">Informe o peso.</span>'; state.fluidTxt = null; }
+    val('fRes').innerHTML = fh;
+  };
+  calc();
+  v.oninput = calc; v.onchange = e => {
+    if(e.target.id === 'cPat'){ state.calcPid = e.target.value || null; const pp = state.calcPid ? DB.get('patients', state.calcPid) : null; if(pp && pp.weight != null) val('cKg').value = fmtNum(pp.weight, 3); }
+    calc();
+  };
+  v.onclick = e => {
+    const b = e.target.closest('[data-c]'); if(!b) return;
+    const pid2 = state.calcPid;
+    if(!pid2) return toast('Escolha o paciente no topo');
+    if(b.dataset.c === 'presc'){
+      if(state.calcMl == null) return toast('Complete o cálculo de dose');
+      openRxForm(pid2, null, null, false, {name: val('dName').value.trim(), dose: state.calcMl, unit: 'ml'});
+    }else if(b.dataset.c === 'fsave'){
+      if(!state.fluidTxt) return toast('Informe o peso');
+      DB.put('records', {id: uid(), patientId: pid2, type:'ocorrencia', at: nowLocal(), createdAt: nowLocal(), author: userName(), title:'Fluidoterapia (cálculo)', text: state.fluidTxt});
+      toast('Salvo no prontuário');
+    }
   };
 }
 
@@ -1648,6 +1846,10 @@ function renderSettings(v){
       : `<button class="set-item" data-s="fsnew">${ICON.down}<div class="t">Criar arquivo de dados<small>Escolha uma pasta (ex.: Documentos ou Google Drive) e tudo é gravado lá automaticamente</small></div></button>
         <button class="set-item" data-s="fsopen">${ICON.up}<div class="t">Abrir arquivo de dados<small>Um arquivo já criado aqui ou o backup .txt exportado pelo celular</small></div></button>`}
     </div></div>` : ''}
+    <div class="set-group"><h4>Clínicas</h4><div class="card">
+      ${clinics().map(c => `<button class="set-item" data-clin="${c.id}"><span style="width:14px;height:14px;border-radius:50%;background:${c.color};flex:none;margin:0 4px"></span><div class="t">${esc(c.name)}<small>${DB.all('patients').filter(p => p.clinicId === c.id && !p.discharged).length} ativos</small></div>${ICON.edit}</button>`).join('')}
+      <button class="set-item" data-s="addclin">${ICON.plus}<div class="t">Adicionar clínica<small>Cada clínica vira uma aba no mapa, na lista de pacientes e nos relatórios</small></div></button>
+    </div></div>
     <div class="set-group"><h4>Dados</h4><div class="card">
       <div class="set-item">${ICON.db}<div class="t">Armazenamento: <b>${esc(DB.mode)}</b><small>${n.p} pacientes · ${n.r} prescrições · ${n.s} agendamentos · ${n.h} registros</small></div></div>
       <button class="set-item" data-s="export">${ICON.down}<div class="t">Exportar backup (.txt)<small>Arquivo JSON com todos os dados e fotos</small></div></button>
@@ -1663,8 +1865,10 @@ function renderSettings(v){
   FS.label();
   const un = $('#uName', v); un.onchange = () => { saveSettings({userName: un.value.trim() || 'Plantonista'}); toast('Nome salvo'); };
   v.onclick = async e => {
+    const ce = e.target.closest('[data-clin]'); if(ce){ openClinicForm(ce.dataset.clin); return; }
     const b = e.target.closest('[data-s]'); if(!b) return;
     const s = b.dataset.s;
+    if(s === 'addclin'){ openClinicForm(); return; }
     if(s === 'export') exportBackup();
     else if(s === 'import'){
       const f = await pickFile($('#importInput')); if(!f) return;
